@@ -26,8 +26,6 @@ function aauw_program_fields() {
         'end_date'   => array('Last day (multi-day events only)', 'date', 'Leave blank for a one-day program.'),
         'time_text'  => array('Time', 'text', 'Example: Lunch 11:30 am (by reservation) · Speaker 12:30 pm (free)'),
         'speaker'    => array('Speaker / short line', 'text', 'Example: Eli Neiburger, Director, Ann Arbor District Library'),
-        'reserve'    => array('Lunch reservations', 'check', 'Show a lunch reservation form on this program\'s page. Requests are emailed to the address in Site Settings and kept under Messages.'),
-        'reserve_by' => array('Reservations close after', 'date', 'Optional. The form disappears after this day. Leave blank to keep it open until the program.'),
         'location'   => array('Location', 'text', 'Leave blank to use the usual venue from Site Settings.'),
         'location_address' => array('Location address', 'text', 'Leave blank to use the usual venue address.'),
         'map_link'   => array('Link to location (map)', 'url', 'Leave blank to use the usual map link.'),
@@ -91,7 +89,7 @@ function aauw_program_links_rows($post) {
     $links = aauw_program_links($post->ID); if (!$links) $links = array(array('title' => '', 'url' => '', 'blank' => ''));
     $row = function ($l) {
         return '<div class="aauw-linkrow" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 8px;padding:8px 10px;background:#f6f7f7;border:1px solid #dcdcde;border-radius:4px">'
-            . '<input type="text" name="aauw_link_title[]" value="' . esc_attr($l['title']) . '" placeholder="Link Title, for example Reserve lunch" style="flex:1 1 200px">'
+            . '<input type="text" name="aauw_link_title[]" value="' . esc_attr($l['title']) . '" placeholder="Link Title, for example Register" style="flex:1 1 200px">'
             . '<input type="text" name="aauw_link_url[]" value="' . esc_attr($l['url']) . '" placeholder="Link, for example https://... or /contact/" style="flex:2 1 260px">'
             . '<select name="aauw_link_blank[]" aria-label="Open link in"><option value=""' . selected($l['blank'], '', false) . '>Same window</option><option value="1"' . selected($l['blank'], '1', false) . '>New window</option></select>'
             . '<button type="button" class="button-link aauw-linkrow-remove" style="color:#b32d2e">Remove</button></div>';
@@ -146,7 +144,6 @@ function aauw_program($post) {
         'map' => $m('map_link') !== '' ? $m('map_link') : ($m('location') !== '' ? '' : aauw_opt('venue_map')),
         'links' => aauw_program_links($post->ID),
         'reg_text' => '', 'reg_url' => '',
-        'reserve' => $m('reserve') === '1', 'reserve_by' => $m('reserve_by'),
         'card_word' => $m('card_word'), 'card_sub' => $m('card_sub'),
         'url' => $override !== '' ? $override : get_permalink($post),
         'link_text' => $m('link_text') !== '' ? $m('link_text') : 'About this program',
@@ -154,8 +151,8 @@ function aauw_program($post) {
         'past' => $date && (($end ?: $date) < current_time('Y-m-d')),
     );
     if ($out['links']) { $out['reg_text'] = $out['links'][0]['title']; $out['reg_url'] = $out['links'][0]['url']; }
-    $today = current_time('Y-m-d');
-    $out['reserve_open'] = $out['reserve'] && $date && !$out['past'] && $post->post_password === '' && ($out['reserve_by'] === '' || $today <= $out['reserve_by']);
+    // Lunch is arranged by email with the Social Chair (Site Settings), shown while the program is still ahead.
+    $out['lunch'] = $kind === 'program' && !$out['past'] && $post->post_password === '';
     return $out;
 }
 function aauw_programs($args = array()) {

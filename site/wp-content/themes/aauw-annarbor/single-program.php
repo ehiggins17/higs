@@ -28,12 +28,11 @@ while (have_posts()) { the_post();
         <?php if ($long) : ?><div><dt>Date</dt><dd><?php echo esc_html($long); ?></dd></div><?php endif; ?>
         <?php if ($p['time']) : ?><div><dt>Time</dt><dd><?php echo esc_html($p['time']); ?></dd></div><?php endif; ?>
         <?php if ($p['location']) : ?><div><dt>Where</dt><dd><?php echo esc_html($p['location']); ?><?php echo $p['address'] ? '<br>' . esc_html($p['address']) : ''; ?></dd></div><?php endif; ?>
-        <?php if ($p['kind'] === 'program') : ?><div><dt>Lunch</dt><dd>Reserved, paid, registration required</dd></div><div><dt>Talk</dt><dd>Free and open to the public</dd></div><?php endif; ?>
+        <?php if ($p['kind'] === 'program') : ?><div><dt>Lunch</dt><dd>By reservation and prepaid; email the <?php echo esc_html(aauw_o('social_title', 'Social Chair')); ?></dd></div><div><dt>Talk</dt><dd>Free and open to the public</dd></div><?php endif; ?>
       </dl>
       <?php if (!$p['past']) :
         if ($p['links']) { foreach ($p['links'] as $i => $l) echo '<a class="btn ' . ($i ? 'btn--outline' : 'btn--red') . '" href="' . esc_url(aauw_url($l['url'])) . '"' . ($l['blank'] ? ' target="_blank" rel="noopener"' : '') . '>' . esc_html($l['title']) . '</a>'; }
-        elseif ($p['reserve_open']) echo '<a class="btn btn--red" href="#reserve">Reserve lunch</a>';
-        elseif ($p['kind'] === 'program') echo '<a class="btn btn--red" href="' . esc_url(home_url('/contact/')) . '">Reserve lunch</a>';
+        if (!empty($p['lunch']) && aauw_fn('aauw_lunch_button')) echo aauw_lunch_button($p, $p['links'] ? 'btn btn--outline' : 'btn btn--red');
       endif; ?>
       <?php $cal = aauw_fn('aauw_program_calendar_links') ? aauw_program_calendar_links($p) : null; if ($cal) : ?><p class="addcal"><strong>Add to my calendar:</strong> <a href="<?php echo esc_url($cal['ics']); ?>">Apple or Outlook</a> · <a href="<?php echo esc_url($cal['google']); ?>" target="_blank" rel="noopener">Google</a></p><?php endif; ?>
       <?php if ($p['map']) : ?><a class="btn btn--outline" href="<?php echo esc_url($p['map']); ?>" rel="noopener">Map and directions</a><?php endif; ?>
@@ -41,6 +40,5 @@ while (have_posts()) { the_post();
     </aside>
   </div>
 </section>
-<?php if ($p['reserve_open'] && aauw_fn('aauw_reserve_form')) echo aauw_reserve_form($p); ?>
 <?php }
 get_footer();

@@ -37,17 +37,71 @@ function aauw_setting_fields() {
             'venue_map'     => array('Usual venue map link', 'https://maps.google.com/?q=Ann+Arbor+City+Club+1830+Washtenaw+Ave+Ann+Arbor+MI', 'text'),
             'lunch_note'    => array('Usual lunch note', 'Lunch by reservation, then the talk', 'text'),
             'talk_note'     => array('Usual talk note', 'Talk is free and open to the public', 'text'),
-            'reserve_note'  => array('Note above the lunch reservation form', 'Lunch is by reservation. Send your request here and the branch will reply with the details.', 'textarea'),
+            'social_title'  => array('Lunch contact: title', 'Social Chair', 'text', 'The title shown on the lunch link, not a name, so it stays right when the officer changes.'),
+            'social_email'  => array('Lunch contact: email address', '311hall@gmail.com', 'text', 'Lunch requests from the website are emailed here (the Social Chair).'),
+            'lunch_link'    => array('Lunch link wording', 'Email the Social Chair', 'text', 'The button on each program and on the homepage. The email opens pre-addressed with the program name and date.'),
         ),
         'Homepage' => array(
             'ticker' => array('Scrolling banner (one interest group per line)', "Afternoon Book Review\nGreat Decisions\nAfternoon Bridge\nGardening\nMystery Readers\nMah-Jongg", 'textarea'),
         ),
-        'Contact forms' => array(
-            'notify_email' => array('Send form messages to (email)', '', 'text'),
-            'reserve_email' => array('Send lunch reservations to (email)', '', 'text'),
-            'recipients'   => array('Contact form "I would like to contact" choices (one per line)', "President\nMembership Vice Presidents\nAAUW Funds Directors\nDues Treasurer\nFinance Treasurer\nBook Sale Co-Chairs\nSTEM Initiatives / Digital Divas\nWebsite and Social Media Coordinator\nCollege/University Liaison\nNCCWSL Director\nDirectory advertising\nSomething else", 'textarea'),
+        'Contact form' => array(
+            'recipients'   => array('"I would like to contact" choices, and who receives each', aauw_default_recipients(), 'textarea', 'One per line as: Choice | email, email. The visitor sees the choice; the message goes to the people after the bar. A line with no email goes to the fallback address below.'),
+            'notify_email' => array('Fallback address', 'katevans@comcast.net, kimtclark@cs.com', 'text', 'Receives contact-form messages whose choice has no email beside it. Separate several addresses with commas.'),
+            'membership_email' => array('"I\'m interested in joining" notes go to', 'jananidiffer@gmail.com, ritter_roth@yahoo.com', 'text', 'The short interest form on the Join page. Usually the Membership Vice Presidents.'),
+        ),
+        'Online forms' => array(
+            'form_membership_to'    => array('Branch Membership Application goes to', 'jananidiffer@gmail.com, ritter_roth@yahoo.com, dibenson@umich.edu', 'text', 'Membership Vice Presidents and the Dues Treasurer. Each person gets the completed form plus a spreadsheet of every application to date.'),
+            'form_community_to'     => array('Community Member Form goes to', 'jananidiffer@gmail.com, ritter_roth@yahoo.com, dibenson@umich.edu', 'text', 'Membership Vice Presidents and the Dues Treasurer.'),
+            'form_booksale_to'      => array('Book Sale Volunteer Sign-up goes to', 'annringia@gmail.com, srgcogitate@comcast.net', 'text', 'The Book Sale Co-Chairs.'),
+            'form_reimbursement_to' => array('Reimbursement Request goes to', '3896higgins@gmail.com', 'text', 'The Finance Treasurer.'),
+            'form_travel_to'        => array('Travel Request goes to', '3896higgins@gmail.com', 'text', 'The Finance Treasurer.'),
+        ),
+        'Photos' => array(
+            'photo_notice' => array('Photo notice (footer)', 'Photographs on this site belong to AAUW Ann Arbor Inc. (MI) Branch and the people in them. Please ask before reusing them.', 'textarea', 'Shown in small print at the bottom of every page. Leave blank to hide it.'),
         ),
     );
+}
+
+/** The contact-form choices Kathy Evans supplied on 2026-11-22, with who receives each. */
+function aauw_default_recipients() {
+    return implode("\n", array(
+        'President | cris.howe@gmail.com',
+        'Membership Vice Presidents | jananidiffer@gmail.com, ritter_roth@yahoo.com',
+        'AAUW Funds Directors | dibenson@umich.edu, ppan3650@sbcglobal.net',
+        'Dues Treasurer | dibenson@umich.edu',
+        'Finance Treasurer | 3896higgins@gmail.com',
+        'Book Sale Co-Chairs | annringia@gmail.com, srgcogitate@comcast.net',
+        'STEM Initiatives / Digital Divas | amyseetoo@gmail.com, mmobhagh@gmail.com',
+        'Website and Social Media Coordinator | kimtclark@cs.com',
+        'College/University Liaison | alankrita.pandey@gmail.com',
+        'NCCWSL Director | alankrita.pandey@gmail.com',
+        'Directory/Website Advertising | kubisfamily@sbcglobal.net',
+        'Something else | katevans@comcast.net',
+    ));
+}
+
+/** "a@b.com, c@d.org" (or one per line) to a clean list of valid addresses. */
+function aauw_emails($text) {
+    $out = array();
+    foreach (preg_split('/[,;\s]+/', (string) $text) as $e) { $e = sanitize_email(trim($e)); if ($e && is_email($e)) $out[] = $e; }
+    return array_values(array_unique($out));
+}
+/** Contact-form choices: label => list of emails (possibly empty). */
+function aauw_contact_choices() {
+    $out = array();
+    foreach (aauw_opt_lines('recipients') as $line) {
+        $parts = array_map('trim', explode('|', $line, 2));
+        if ($parts[0] === '') continue;
+        $out[$parts[0]] = isset($parts[1]) ? aauw_emails($parts[1]) : array();
+    }
+    return $out;
+}
+/** Who receives a form, from a Site Settings key, falling back to the contact fallback address, then the site admin. */
+function aauw_form_recipients($setting_key) {
+    $to = aauw_emails(aauw_opt($setting_key));
+    if (!$to) $to = aauw_emails(aauw_opt('notify_email'));
+    if (!$to) $to = array(get_option('admin_email'));
+    return $to;
 }
 
 function aauw_opt($key) {
@@ -89,7 +143,7 @@ function aauw_settings_page() {
         update_option('aauw_settings', $out);
         echo '<div class="notice notice-success is-dismissible"><p>Site settings saved. The changes are live on every page.</p></div>';
     }
-    echo '<div class="wrap"><h1>Site Settings</h1><p style="max-width:760px">These details appear in the header, footer, and organization block on every page. Change them here once and the whole site updates.</p><form method="post">';
+    echo '<div class="wrap"><h1>Site Settings</h1><p style="max-width:760px">These details appear in the header, footer, and organization block on every page, and decide who receives each form. Change them here once and the whole site updates.</p><form method="post">';
     wp_nonce_field('aauw_settings_save', 'aauw_settings_nonce');
     foreach (aauw_setting_fields() as $title => $group) {
         echo '<h2>' . esc_html($title) . '</h2><table class="form-table" role="presentation">';
@@ -99,6 +153,7 @@ function aauw_settings_page() {
             if ($f[2] === 'social') { aauw_social_rows(); echo '</td></tr>'; continue; }
             if ($f[2] === 'textarea') echo '<textarea class="large-text" rows="' . ($k === 'recipients' || $k === 'ticker' ? 10 : 3) . '" id="aauw_' . esc_attr($k) . '" name="aauw[' . esc_attr($k) . ']">' . esc_textarea($val) . '</textarea>';
             else echo '<input class="regular-text" style="width:100%;max-width:640px" type="text" id="aauw_' . esc_attr($k) . '" name="aauw[' . esc_attr($k) . ']" value="' . esc_attr($val) . '">';
+            if (!empty($f[3])) echo '<p class="description">' . esc_html($f[3]) . '</p>';
             echo '</td></tr>';
         }
         echo '</table>';

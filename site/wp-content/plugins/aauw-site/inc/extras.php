@@ -23,7 +23,7 @@ add_action('admin_post_aauw_copy_program', function () {
     if (is_wp_error($new)) wp_die('The copy could not be made.');
     foreach (get_post_meta($id) as $k => $vals) {
         if (strpos($k, '_aauw_') !== 0 && $k !== '_thumbnail_id') continue;
-        if (in_array($k, array('_aauw_date', '_aauw_end_date', '_aauw_reserve_by'), true)) continue;   // the new program needs its own dates
+        if (in_array($k, array('_aauw_date', '_aauw_end_date'), true)) continue;   // the new program needs its own dates
         foreach ($vals as $v) add_post_meta($new, $k, wp_slash(maybe_unserialize($v)));
     }
     $terms = wp_get_object_terms($id, 'program_type', array('fields' => 'ids'));

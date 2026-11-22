@@ -1337,3 +1337,42 @@ section[aria-label="Branch at a glance"] { border-bottom: 1px solid var(--gray-2
 .meeting .prose p { margin: 0 0 1rem; }
 .meeting .prose .lede { margin-bottom: 1.1rem; }
 .meeting .aside h3 { font-size: 1.15rem; margin: 0 0 .2rem; }
+
+/* Photographs: not draggable, not selectable, and the pointer goes to the link or figure around them (so right-click offers no "Save image"). */
+img { -webkit-user-drag: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.prose img, .gallery img, .hub__media img, .nextcard img, .mosaic img, .xcard img, .mega__feature img, .lightbox img, figure img { pointer-events: none; }
+
+/* Online forms (membership application, community member, book sale volunteers, reimbursement, travel) */
+.oform { max-width: 820px; }
+.oform fieldset { border: 0; padding: 0; margin: 0 0 1.4rem; min-width: 0; }
+.oform legend { font-weight: 700; color: var(--navy); margin-bottom: .5rem; padding: 0; }
+.oform .oform__section { margin: 2.2rem 0 1rem; padding-top: 1.4rem; border-top: 1px solid var(--line); }
+.oform .oform__section h2 { font-size: 1.35rem; margin: 0 0 .3rem; }
+.oform .oform__section p { margin: 0 0 1rem; color: var(--muted); }
+.oform .field--row { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.oform .field--row.field--3 { grid-template-columns: 2fr 1fr 1fr; }
+@media (max-width: 640px) { .oform .field--row, .oform .field--row.field--3 { grid-template-columns: 1fr; } }
+.oform .choices { display: grid; gap: .55rem; }
+.oform .choices label, .oform .consent label { display: grid; grid-template-columns: 1.4rem 1fr; gap: .6rem; align-items: start; font-weight: 500; color: var(--ink); line-height: 1.45; margin: 0; text-transform: none; letter-spacing: 0; font-size: 1rem; }
+.oform .choices input { width: 1.25rem; height: 1.25rem; margin: .15rem 0 0; accent-color: var(--red); }
+.oform input[type="date"], .oform input[type="number"] { width: 100%; font: inherit; color: var(--ink); background: #fff; border: 2px solid #B8C0CC; border-radius: var(--radius-sm); padding: .85rem 1rem; }
+.oform input[type="file"] { display: block; font: inherit; padding: .6rem 0; }
+.oform .req { color: var(--red); font-weight: 700; }
+.oform .money { position: relative; }
+.oform .money input { padding-left: 1.6rem; }
+.oform .money::before { content: "$"; position: absolute; left: .9rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-weight: 600; }
+.oform .otable { width: 100%; border-collapse: collapse; margin: 0 0 .5rem; }
+.oform .otable th, .oform .otable td { padding: .35rem .3rem; vertical-align: top; border: 0; background: none; }
+.oform .otable th { font-size: .9rem; color: var(--navy); text-align: left; white-space: nowrap; }
+.oform .otable td:first-child { font-weight: 400; color: var(--ink); white-space: normal; }
+.oform .otable input { padding: .6rem .7rem; }
+.oform .total { font-weight: 700; color: var(--navy); font-size: 1.1rem; text-align: right; padding: .4rem .3rem; }
+.oform .consent { background: var(--mist); border-radius: var(--radius-sm); padding: 1rem 1.2rem; margin: 1.6rem 0; }
+.oform .consent label { font-weight: 500; }
+.oform .errors { background: var(--tint-red); border-left: 5px solid var(--red); padding: 1rem 1.2rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin: 0 0 1.6rem; }
+.oform .errors ul { margin: .4rem 0 0 1.2rem; }
+.oform .field.is-invalid input, .oform .field.is-invalid select, .oform .field.is-invalid textarea { border-color: var(--red); }
+.oform .notice--ok { background: #EAF6EC; border-left: 5px solid #1E7B34; padding: 1.2rem 1.4rem; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; margin: 0 0 2rem; }
+.oform .notice--ok h2 { margin: 0 0 .4rem; font-size: 1.3rem; }
+.oform .notice--ok p:last-child { margin: 0; }
+.oform__paper { font-size: .95rem; color: var(--muted); margin: -.6rem 0 1.6rem; }

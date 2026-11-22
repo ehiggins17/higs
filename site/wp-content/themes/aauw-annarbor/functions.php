@@ -229,8 +229,14 @@ function aauw_password_box($post_id = 0) {
 }
 add_filter('protected_title_format', function () { return '%s'; });
 add_filter('the_password_form', function ($form) {
-    return str_replace('This content is password-protected. To view it, please enter the password below.', 'This page is for branch members. Please enter the members password to continue.', $form);
+    // Wording requested by the branch (Nov 2026): one sentence, the same everywhere.
+    $wanted = 'This content is password protected. Please click below to enter password.';
+    $form = str_replace(array('This content is password-protected. To view it, please enter the password below.', 'This content is password protected. To view it please enter your password below:'), $wanted, $form);
+    return str_replace('<input type="submit" name="Submit" value="Enter"', '<input type="submit" name="Submit" value="Enter password"', $form);
 });
+
+/* Photographs: not indexed by image search engines, and (with site.js and the CSS) not draggable or right-click saveable. */
+add_filter('wp_robots', function ($robots) { if (!is_admin()) $robots['noimageindex'] = true; return $robots; });
 function aauw_page_body($post_id = 0) {
     $post_id = $post_id ?: get_the_ID();
     if (aauw_locked($post_id)) { echo aauw_password_box($post_id); return; }

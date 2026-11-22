@@ -182,7 +182,7 @@
   function renderDetail() {
     var e = selected; if (!e) { detail.innerHTML = ''; return; }
     var kindLabel = e.kind === 'sale' ? 'Used Book Sale' : e.kind === 'fundraiser' ? 'Fundraiser' : 'Branch program';
-    var note = e.note != null ? e.note : (e.kind === 'program' ? 'Optional reserved lunch first; the talk is free and open to the public. Ann Arbor City Club, 1830 Washtenaw Ave.' : '');
+    var note = e.note != null ? e.note : (e.kind === 'program' ? 'Optional lunch first, reserved by email with the Social Chair; the talk is free and open to the public. Ann Arbor City Club, 1830 Washtenaw Ave.' : '');
     var others = eventsOn(e.start).filter(function (o) { return o !== e; });
     detail.innerHTML = '<span class="cal__kind cal__kind--' + esc(e.kind) + '">' + kindLabel + (e.past ? ' · past' : '') + '</span>' +
       '<time class="cal__when" datetime="' + esc(e.el.getAttribute('data-date')) + '">' + fmt(e) + '</time>' +
@@ -244,4 +244,22 @@
     if (ev.key === 'ArrowRight' && !cal.querySelector('[data-cal="next"]').disabled && ev.target.closest('.cal__grid')) { cal.querySelector('[data-cal="next"]').click(); }
   });
   render();
+})();
+
+/* Lunch and other email buttons: the address is put together here, so robots reading the page source do not harvest it. */
+(function () {
+  document.querySelectorAll('a.js-mail[data-u][data-d]').forEach(function (a) {
+    var href = 'mailto:' + a.getAttribute('data-u') + '@' + a.getAttribute('data-d');
+    var q = [];
+    if (a.getAttribute('data-s')) q.push('subject=' + encodeURIComponent(a.getAttribute('data-s')));
+    if (a.getAttribute('data-b')) q.push('body=' + encodeURIComponent(a.getAttribute('data-b')));
+    a.setAttribute('href', href + (q.length ? '?' + q.join('&') : ''));
+  });
+})();
+
+/* Photographs: no right-click menu, no dragging to the desktop. (A determined visitor can still take a screenshot; this stops casual copying.) */
+(function () {
+  function isPhoto(t) { return t && t.closest && t.closest('img, picture, figure, .lightbox, .hub__media, .mosaic, .gallery, .nextcard img'); }
+  document.addEventListener('contextmenu', function (e) { if (isPhoto(e.target)) e.preventDefault(); });
+  document.addEventListener('dragstart', function (e) { if (e.target && e.target.tagName === 'IMG') e.preventDefault(); });
 })();

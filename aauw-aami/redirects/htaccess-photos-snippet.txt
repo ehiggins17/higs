@@ -1,0 +1,11 @@
+# AAUW Ann Arbor: stop other websites from embedding (hotlinking) our photographs.
+# Add to the site's .htaccess above the WordPress block. Not applied yet (Nov 22, 2026): apply after review.
+# Direct visits, our own pages, and social/search previews (empty referer, Facebook, Google) still work.
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTP_REFERER} !^$
+RewriteCond %{HTTP_REFERER} !^https?://(www\.)?aauw-aami\.org/ [NC]
+RewriteCond %{HTTP_REFERER} !^https?://silver-caribou-284529\.hostingersite\.com/ [NC]
+RewriteCond %{HTTP_REFERER} !^https?://([a-z0-9-]+\.)?(facebook|fbcdn|google|bing|duckduckgo)\.(com|net)/ [NC]
+RewriteRule \.(jpe?g|png|gif|webp|avif)$ - [NC,F]
+</IfModule>

@@ -31,7 +31,8 @@ function aauw_dashboard_widget() {
     echo '<li><a href="' . esc_url(admin_url('post-new.php?post_type=program')) . '"><strong>Add a program</strong></a>: the homepage, calendar, and menu update on their own.</li>';
     echo '<li><a href="' . esc_url(admin_url('edit.php?post_type=page')) . '"><strong>Edit a page</strong></a>: find it in the list, click Edit, change the text, click Update.</li>';
     echo '<li><a href="' . esc_url(admin_url('upload.php')) . '"><strong>Add a photo or PDF</strong></a>: Media, then Add New.</li>';
-    if (current_user_can('manage_aauw_settings')) echo '<li><a href="' . esc_url(admin_url('admin.php?page=aauw-settings')) . '"><strong>Site Settings</strong></a>: phone, addresses, links, and the contact form choices.</li>';
+    echo '<li><a href="' . esc_url(admin_url('admin.php?page=aauw-entries')) . '"><strong>Form Entries</strong></a>: membership applications, volunteer sign-ups, and requests sent through the website, with a spreadsheet to download.</li>';
+    if (current_user_can('manage_aauw_settings')) echo '<li><a href="' . esc_url(admin_url('admin.php?page=aauw-settings')) . '"><strong>Site Settings</strong></a>: phone, addresses, links, the lunch contact, and who receives each form.</li>';
     if (current_user_can('edit_theme_options')) echo '<li><a href="' . esc_url(admin_url('nav-menus.php')) . '"><strong>Menus</strong></a>: add or move a page in the main menu.</li>';
     echo '<li><a href="' . esc_url(admin_url('admin.php?page=aauw-guide')) . '"><strong>Help and Guide</strong></a>: step-by-step instructions, answers, and a way to ask for help.</li></ul>';
     if ($next) echo '<p style="font-size:14px;background:#f0f6fc;padding:10px 12px;border-left:4px solid #246CB4">The homepage is currently featuring: <strong>' . esc_html($next[0]['title']) . '</strong> on ' . esc_html(date_i18n('l, F j', $next[0]['ts'])) . '.</p>';
@@ -46,7 +47,7 @@ add_action('admin_menu', function () {
 /* Menu order follows the AAUW-hosted sites: Dashboard, Posts, Programs, Media, Pages, ... Appearance, Profile, Site Settings, help last. */
 add_filter('custom_menu_order', '__return_true');
 add_filter('menu_order', function ($order) {
-    $want = array('index.php', 'edit.php', 'edit.php?post_type=program', 'upload.php', 'edit.php?post_type=page', 'edit.php?post_type=aauw_message', 'themes.php', 'profile.php', 'users.php', 'aauw-settings');
+    $want = array('index.php', 'edit.php', 'edit.php?post_type=program', 'upload.php', 'edit.php?post_type=page', 'edit.php?post_type=aauw_message', 'aauw-entries', 'themes.php', 'profile.php', 'users.php', 'aauw-settings');
     $last = array('aauw-requests', 'aauw-guide');
     $rest = array_diff($order, $want, $last);
     return array_merge(array_intersect($want, $order), $rest, array_intersect($last, $order));

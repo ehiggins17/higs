@@ -22,6 +22,9 @@ function aauw_help_faqs() {
         array('Can I prepare something now and have it appear later?', 'Yes. In the Publish box, click <strong>Edit</strong> beside <em>Publish immediately</em>, choose the day and time, click <strong>OK</strong>, and then click <strong>Schedule</strong>.'),
         array('How many people visit the website?', 'Click <strong>Dashboard</strong>, then <strong>Analytics</strong>. Your own visits are not counted while you are logged in.'),
         array('I deleted a page by mistake.', 'It waits in the Trash for 30 days. Click <strong>Pages</strong>, click <strong>Trash</strong> above the list, move your mouse over the page, and click <strong>Restore</strong>.'),
+        array('Where do the membership applications and other forms go?', 'Each online form is emailed to the officers named under <strong>Site Settings</strong>, with a spreadsheet of every entry attached. Everything is also listed under <strong>Form Entries</strong>, where you can open an entry, see its receipts, or download the spreadsheet.'),
+        array('An officer changed. How do I send a form to the new person?', 'Open <strong>Site Settings</strong>. Under <em>Contact form</em>, change the email after the bar on that line; under <em>Online forms</em>, change the address for that form. Save, and the next message goes to the new person.'),
+        array('How do members reserve lunch now?', 'Each program and the homepage show an <strong>Email the Social Chair</strong> button. It opens an email already addressed to the Social Chair with the program name and date filled in. The address and the title on the button are under <strong>Site Settings</strong>.'),
     );
 }
 

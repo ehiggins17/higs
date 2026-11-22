@@ -32,8 +32,7 @@ $coming = aauw_fn('aauw_upcoming_programs') ? aauw_upcoming_programs(3) : array(
       </ul>
       <div class="btn-row"><a class="btn btn--white" href="<?php echo esc_url(aauw_url($p['url'])); ?>">Program details</a><?php
         if ($p['links']) echo '<a class="btn btn--ghost" href="' . esc_url(aauw_url($p['links'][0]['url'])) . '"' . ($p['links'][0]['blank'] ? ' target="_blank" rel="noopener"' : '') . '>' . esc_html($p['links'][0]['title']) . '</a>';
-        elseif ($p['reserve_open']) echo '<a class="btn btn--ghost" href="' . esc_url(get_permalink($p['id'])) . '#reserve">Reserve lunch</a>';
-        else echo '<a class="btn btn--ghost" href="' . esc_url(home_url('/contact/')) . '">Reserve lunch</a>';
+        elseif (!empty($p['lunch']) && aauw_fn('aauw_lunch_button')) echo aauw_lunch_button($p, 'btn btn--ghost');
       ?></div>
     </aside>
 <?php else : ?>
@@ -67,8 +66,8 @@ if ($next && !post_password_required($next[0]['id'])) : $p = $next[0]; $body = t
         <?php if ($times) : ?><div><dt>Time</dt><dd><?php echo implode('<br>', array_map('esc_html', $times)); ?></dd></div><?php endif; ?>
         <div><dt>Open to</dt><dd><?php echo esc_html(aauw_o('talk_note')); ?></dd></div>
       </dl>
-      <?php if ($p['links']) : foreach ($p['links'] as $i => $l) : ?><a class="btn <?php echo $i ? 'btn--outline' : 'btn--red'; ?>" href="<?php echo esc_url(aauw_url($l['url'])); ?>"<?php if ($l['blank']) echo ' target="_blank" rel="noopener"'; ?>><?php echo esc_html($l['title']); ?></a><?php endforeach;
-      else : ?><a class="btn btn--red" href="<?php echo esc_url($p['reserve_open'] ? get_permalink($p['id']) . '#reserve' : home_url('/contact/')); ?>">Reserve lunch</a><?php endif; ?>
+      <?php if ($p['links']) : foreach ($p['links'] as $i => $l) : ?><a class="btn <?php echo $i ? 'btn--outline' : 'btn--red'; ?>" href="<?php echo esc_url(aauw_url($l['url'])); ?>"<?php if ($l['blank']) echo ' target="_blank" rel="noopener"'; ?>><?php echo esc_html($l['title']); ?></a><?php endforeach; endif;
+      if (!empty($p['lunch']) && aauw_fn('aauw_lunch_button')) echo aauw_lunch_button($p, $p['links'] ? 'btn btn--outline' : 'btn btn--red'); ?>
       <a class="btn btn--outline" href="<?php echo esc_url(aauw_url($p['url'])); ?>">Program details</a>
     </aside>
   </div>
