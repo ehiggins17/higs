@@ -54,7 +54,7 @@ add_action('wp_head', function () {
     $desc = '';
     if (is_singular()) $desc = aauw_m('description', get_queried_object_id());
     if (!$desc && is_singular('program') && aauw_fn('aauw_program')) { $p = aauw_program(get_queried_object_id()); $desc = $p['excerpt']; }
-    if (!$desc) $desc = 'AAUW Ann Arbor Inc. (MI) Branch: monthly programs, 35+ interest groups, the annual Used Book Sale, and scholarships for women in Washtenaw County. A 501(c)(3) nonprofit.';
+    if (!$desc) $desc = 'AAUW Ann Arbor Inc. (MI) Branch: monthly programs, 22 interest groups, the annual Used Book Sale, and scholarships for women in Washtenaw County. A 501(c)(3) nonprofit.';
     $title = wp_get_document_title();
     $url = is_singular() ? get_permalink(get_queried_object_id()) : home_url('/');
     $img = home_url('/img/book-sale.jpg');

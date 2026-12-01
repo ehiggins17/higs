@@ -2,7 +2,7 @@
 /**
  * Plugin Name: AAUW Ann Arbor Site Features
  * Description: Programs, Site Settings, contact forms, editor roles, and dashboard help for the AAUW Ann Arbor branch website. Keep this plugin active.
- * Version: 1.0.0
+ * Version: 1.2.0
  * Author: Built for AAUW Ann Arbor Inc. (MI) Branch
  */
 if (!defined('ABSPATH')) exit;
@@ -27,6 +27,7 @@ require AAUW_SITE_DIR . 'inc/requests.php';
 require AAUW_SITE_DIR . 'inc/online-forms.php';
 require AAUW_SITE_DIR . 'inc/members.php';
 require AAUW_SITE_DIR . 'inc/members-calendar.php';
+require AAUW_SITE_DIR . 'inc/updates.php';
 
 register_activation_hook(__FILE__, 'aauw_site_activate');
 function aauw_site_activate() {

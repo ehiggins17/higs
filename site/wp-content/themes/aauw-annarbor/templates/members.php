@@ -121,7 +121,7 @@ if (!$ML['ok']) {
     echo '</div></section>';
 } elseif ($view === 'connections') {
     $issues = $get('connections'); $years = array(); foreach ($issues as $d) $years[$d['year']][] = $d;
-    aauw_ml_hero('coffee.jpg', 'Read', 'The newsletter, every issue', 'Pick an issue to read it in your browser, or download it to keep. Issues are shelved by branch year, September to August.', 'Connections');
+    aauw_ml_hero('coffee.jpg', 'Read', 'The newsletter, every issue', 'Pick an issue to read it in your browser, or download it to keep. Issues are shelved by branch year, September to August. Through December 2026 each issue also holds that month\'s Interest Group Calendar; from January 2027 the calendar has its own page.', 'Connections');
     $chips = '<div class="mchips"><div class="wrap"><span class="l">Branch year</span><button type="button" data-year="all" aria-pressed="true">All ' . count($issues) . ' issues</button>';
     foreach ($years as $y => $list) $chips .= '<button type="button" data-year="' . esc_attr($y) . '" aria-pressed="false">' . esc_html($y) . '</button>';
     $chips .= '</div></div>';
@@ -143,7 +143,7 @@ if (!$ML['ok']) {
     $newest = $top ? $top['id'] : 0;
     foreach ($years as $y => $list) {
         echo '<div class="myear" data-year="' . esc_attr($y) . '"><h2 class="myear__h">' . esc_html($y) . ' <small>' . count($list) . (count($list) === 1 ? ' issue' : ' issues') . '</small></h2><div class="mshelf">';
-        foreach ($list as $d) echo '<figure class="missue">' . ($d['id'] === $newest && $d['file'] ? '<span class="mpill">New</span>' : '') . '<span class="mcover' . ($d['file'] ? '' : ' mcover--soon') . '">' . aauw_ml_cover($d) . '</span><figcaption>' . esc_html(aauw_ml_short($d)) . ($d['note'] ? '<span>' . esc_html($d['note']) . '</span>' : '') . '</figcaption><div class="mbtns">' . aauw_ml_actions($d) . '</div></figure>';
+        foreach ($list as $d) echo '<figure class="missue">' . ($d['id'] === $newest && $d['file'] ? '<span class="mpill">New</span>' : '') . '<span class="mcover' . ($d['file'] ? '' : ' mcover--soon') . '">' . aauw_ml_cover($d) . '</span><figcaption>' . esc_html(aauw_ml_short($d)) . ($d['note'] ? '<span>' . esc_html($d['note']) . '</span>' : (($d['ts'] && $d['ts'] < strtotime('2027-01-01 12:00:00')) ? '<span>Includes the Interest Group Calendar</span>' : '')) . '</figcaption><div class="mbtns">' . aauw_ml_actions($d) . '</div></figure>';
         echo '</div></div>';
     }
     echo '</div></section>';
@@ -164,6 +164,13 @@ if (!$ML['ok']) {
         echo '<div class="mdoc mdoc--note"><div><span class="meyebrow meyebrow--dark">Where to find it</span><h2>The calendar is printed in each issue of <em>Connections</em></h2><p>Open the latest issue and turn to the calendar pages. When the calendar is posted on its own, it will appear here.</p><div class="mbtns">' . ($latest_issue ? aauw_ml_actions($latest_issue, false) : '<a class="mbtn mbtn--red" href="' . esc_url($ML['home'] . 'connections/') . '">Go to Connections</a>') . '</div></div></div>';
     }
     echo '</div></section>';
+    }
+    /* Before 2027 the calendar was printed inside each issue of Connections (branch request, Dec 2026). */
+    $older = array(); foreach ($issues as $d) if ($d['ts'] && $d['ts'] < strtotime('2027-01-01 12:00:00') && $d['file']) $older[] = $d;
+    if ($older) {
+        echo '<section class="msection"><div class="wrap"><div class="mhead"><div><h2>Calendars through December 2026</h2><p>Until January 2027 the Interest Group Calendar was printed inside each issue of <em>Connections</em>. Open the issue for the month you need.</p></div></div><div class="mrows">';
+        foreach ($older as $d) echo '<div class="mrow"><div><b>' . esc_html(aauw_ml_short($d)) . '</b><span>Inside that month\'s Connections</span></div><div class="mbtns">' . aauw_ml_actions($d) . '</div></div>';
+        echo '</div></div></section>';
     }
 } elseif ($view === 'program-and-directory') {
     $eds = $get('directory');
