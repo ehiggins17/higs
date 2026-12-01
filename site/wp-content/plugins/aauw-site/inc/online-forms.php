@@ -234,6 +234,28 @@ function aauw_oform_defs() {
                 $sign,
             ),
         ),
+        'website' => array(
+            'title' => 'Website Update Request', 'noun' => 'Website update request', 'to' => 'to_website', 'button' => 'Send my request', 'private' => 1,
+            'to_label' => 'Website and Social Media Coordinator', 'first_group' => 'Requested by',
+            'summary' => function ($d) { return trim($d['kind'] . ' · ' . $d['page'], ' ·'); },
+            'glance' => function ($d) { $n = count((array) $d['files']); return array(array('Page', $d['page']), array('Change', $d['kind']), array('Needed', $d['when']), array('Attachments', $n ? $n . ($n === 1 ? ' file' : ' files') : 'none')); },
+            'intro' => '<p>Spotted something on the website that is out of date, wrong, or missing? Tell us here. Your request goes straight to the Website and Social Media Coordinator, who will make the change or get back to you with a question. Paste the exact wording you want, and attach a photo or screenshot if it helps.</p>',
+            'thanks' => '<p>Your request is on its way to the Website and Social Media Coordinator. You will hear back once the change is made or if there is a question.</p>',
+            'fields' => array(
+                $name_row,
+                array('row', '1fr 1fr', array(
+                    array('type' => 'email', 'name' => 'email', 'label' => 'Email', 'req' => 1, 'auto' => 'email'),
+                    array('type' => 'tel', 'name' => 'phone', 'label' => 'Phone (optional)', 'auto' => 'tel'),
+                )),
+                array('section', 'What needs to change', ''),
+                array('type' => 'text', 'name' => 'page', 'label' => 'Which page or section?', 'req' => 1, 'hint' => 'The page name, or paste its web address; for example, Interest groups, or the Officers and board page.'),
+                array('type' => 'select', 'name' => 'kind', 'label' => 'Kind of change', 'req' => 1, 'options' => array('Correct a fact, date, name, or wording', 'Add something new', 'Remove something', 'Replace or add a photo or file', 'Something is broken or not working', 'Other')),
+                array('type' => 'textarea', 'name' => 'change', 'label' => 'What should it say or show instead?', 'req' => 1, 'hint' => 'Paste the exact wording you want on the page, or describe the change. The more exact, the faster it goes up.'),
+                array('type' => 'select', 'name' => 'when', 'label' => 'When is it needed?', 'req' => 1, 'options' => array('Whenever possible', 'Before the next Connections goes out', 'Before a specific date (say which, in the notes)', 'Urgent: today or tomorrow')),
+                array('type' => 'file', 'name' => 'files', 'label' => 'Screenshot, photo, or file (optional)', 'hint' => 'Up to six photos or PDFs, 8 MB each. A screenshot of the page with the problem circled is ideal.'),
+                array('type' => 'textarea', 'name' => 'notes', 'label' => 'Anything else (optional)', 'hint' => 'A date it must be up by, who else to check with, or where the correct information comes from.'),
+            ),
+        ),
     );
 }
 /** The printable version offered beside a form, if any ("Prefer paper?"). Editors can change these two links in Site Settings later if needed. */
@@ -672,7 +694,8 @@ function aauw_oform_answers_html($def, $data, $entry, $files, $with_links) {
     $h = '';
     foreach ($groups as $title => $rows) $h .= aauw_email_heading($title) . aauw_email_rows($rows);
     if ($files) {
-        $h .= aauw_email_heading(count($files) === 1 ? 'Receipt' : 'Receipts (' . count($files) . ')');
+        $fw = aauw_oform_file_word($def); // "receipt" for the expense forms, "attachment" for the rest
+        $h .= aauw_email_heading(count($files) === 1 ? ucfirst($fw) : ucfirst($fw) . 's (' . count($files) . ')');
         $rows = array();
         foreach ($files as $i => $f) $rows[] = array(size_format($f['size']), $with_links ? '<a href="' . esc_url(aauw_oform_file_link($entry, $i)) . '" style="color:' . $c['red'] . ';font-weight:bold">' . esc_html($f['name']) . '</a>' : esc_html($f['name']));
         $h .= aauw_email_rows($rows);
@@ -688,6 +711,7 @@ function aauw_oform_answers_html($def, $data, $entry, $files, $with_links) {
 }
 
 function aauw_oform_send($entry, $key, $def, $data, $files, $name) {
+    $fw = aauw_oform_file_word($def);
     $c = aauw_email_colors();
     $to = aauw_form_to(aauw_email_list(aauw_opt($def['to'])));
     $email = isset($data['email']) ? $data['email'] : ''; $phone = isset($data['phone']) ? $data['phone'] : '';
@@ -708,8 +732,8 @@ function aauw_oform_send($entry, $key, $def, $data, $files, $name) {
     $attach = array(); $total = 0; foreach ($files as $f) $total += (int) $f['size'];
     $notes = array();
     if ($files) {
-        if ($total <= 15 * MB_IN_BYTES) { foreach ($files as $f) $attach[] = aauw_oform_files_dir() . '/' . $f['path']; $notes[] = count($files) === 1 ? 'The receipt is attached to this email, and can also be opened from the link above. The link works without logging in, so please do not forward it.' : 'The receipts are attached to this email, and can also be opened from the links above. The links work without logging in, so please do not forward them.'; }
-        else $notes[] = 'The receipts are too large to attach. Open them from the links above; the links work without logging in, so please do not forward them.';
+        if ($total <= 15 * MB_IN_BYTES) { foreach ($files as $f) $attach[] = aauw_oform_files_dir() . '/' . $f['path']; $notes[] = count($files) === 1 ? 'The ' . $fw . ' is attached to this email, and can also be opened from the link above. The link works without logging in, so please do not forward it.' : 'The ' . $fw . 's are attached to this email, and can also be opened from the links above. The links work without logging in, so please do not forward them.'; }
+        else $notes[] = 'The ' . $fw . 's are too large to attach. Open them from the links above; the links work without logging in, so please do not forward them.';
     }
     $csv = aauw_oform_csv($key); $tmpdir = trailingslashit(get_temp_dir()) . 'aauw-' . wp_generate_password(12, false); $csv_file = '';
     if ($csv !== '' && wp_mkdir_p($tmpdir)) {
@@ -749,6 +773,8 @@ function aauw_oform_send($entry, $key, $def, $data, $files, $name) {
 /* ---------------------------------------------------------------------------------------------
  * Uploaded receipts: kept outside public view, reachable by signed link or from the dashboard
  * ------------------------------------------------------------------------------------------- */
+/** What an uploaded file is called in emails: "receipt" when the form's file field is named receipts, otherwise "attachment". */
+function aauw_oform_file_word($def) { foreach (aauw_oform_inputs($def) as $f) if ($f['type'] === 'file') return $f['name'] === 'receipts' ? 'receipt' : 'attachment'; return 'attachment'; }
 function aauw_oform_files_dir() {
     $up = wp_upload_dir(null, false); $dir = $up['basedir'] . '/aauw-form-files';
     if (!is_dir($dir)) { wp_mkdir_p($dir); @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); @file_put_contents($dir . '/index.html', ''); }

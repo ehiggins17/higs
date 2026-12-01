@@ -7,7 +7,7 @@ if (!defined('ABSPATH')) exit;
  * updated plugin first runs. Every text edit is an exact match: if an editor has already changed a sentence,
  * the edit is skipped and noted, never forced. What happened is listed at the top of Site Settings for administrators.
  */
-define('AAUW_CONTENT_VERSION', 1);
+define('AAUW_CONTENT_VERSION', 2);
 
 add_action('init', function () {
     if (wp_installing() || (int) get_option('aauw_content_version', 0) >= AAUW_CONTENT_VERSION) return;
@@ -146,3 +146,25 @@ add_action('admin_notices', function () {
     foreach ($all as $v => $lines) { echo '<p>Update ' . (int) $v . '</p><ul style="list-style:disc;padding-left:1.4em;margin-top:0">'; foreach ((array) $lines as $l) echo '<li>' . esc_html($l) . '</li>'; echo '</ul>'; }
     echo '</div>';
 });
+
+/* ===================================================================================================
+ * Update 2: the Website Update Request form in the members area (Eric, 1 December 2026).
+ * =================================================================================================== */
+function aauw_content_update_2() {
+    $log = array();
+    $forms = get_page_by_path('members/forms');
+    if (!$forms) { $log[] = 'Members › Forms page not found; the Website Update Request page was not created.'; return $log; }
+    if (!get_page_by_path('members/forms/website')) {
+        $id = wp_insert_post(wp_slash(array(
+            'post_type' => 'page', 'post_status' => 'publish', 'post_parent' => $forms->ID, 'post_name' => 'website',
+            'post_title' => 'Website Update Request', 'post_content' => '[aauw_online_form key="website"]', 'menu_order' => 30,
+        )));
+        $log[] = $id && !is_wp_error($id) ? 'Page "Website Update Request" created under Members › Forms.' : 'The Website Update Request page could not be created.';
+    } else $log[] = 'Page "Website Update Request" already exists.';
+    aauw_page_edit('members/forms', array(array(
+        '<a class="card__link" href="/members/forms/travel/">Travel form →</a></article>',
+        '<a class="card__link" href="/members/forms/travel/">Travel form →</a></article>' . "\n"
+        . '<article class="card"><h3>Website Update Request</h3><p>Something on the website out of date, wrong, or missing? Send the correction to the Website Coordinator.</p><a class="card__link" href="/members/forms/website/">Website update form →</a></article>',
+    )), $log, 'Website Update Request card');
+    return $log;
+}
