@@ -879,7 +879,12 @@ a.polaroid { text-decoration: none; color: inherit; display: block; }
 .hero2--angle .nextcard .btn--white { background: var(--navy); color: #fff; } .hero2--angle .nextcard .btn--ghost { color: var(--navy); border-color: var(--navy); }
 .ticker--navy { background: var(--navy); } .ticker--navy .ticker__track span::after { background: var(--red); }
 .xs-v3 .stats2 .stat { border-top-color: var(--red); } .xs-v3 .stats2 .stat:nth-child(2n) { border-top-color: var(--navy); }
-@media (max-width: 900px) { .hero2--angle .hero2__angle { width: 100%; top: auto; height: 52%; clip-path: polygon(0 14%, 100% 0, 100% 100%, 0 100%); } }
+@media (max-width: 900px) {
+  /* On phones the red wedge is anchored to the program card instead of a fixed share of the hero, so it can never climb over the text above it. */
+  .hero2--angle .hero2__angle { display: none; }
+  .hero2--angle .nextcard { position: relative; }
+  .hero2--angle .nextcard::before { content: ""; position: absolute; z-index: -1; left: 50%; top: -34px; bottom: -400px; width: 100vw; transform: translateX(-50%); background: var(--red); opacity: .95; clip-path: polygon(0 26px, 100% 0, 100% 100%, 0 100%); }
+}
 
 /* V4 · editorial: tighter kicker, outlined accent word, big quiet numbers, outlined ticker */
 .hero2--editorial .eyebrow { letter-spacing: .22em; font-size: .72rem; color: #AFC0D8; }
