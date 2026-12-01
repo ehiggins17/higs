@@ -1,8 +1,8 @@
 <?php
 /**
  * Plugin Name: AAUW Ann Arbor Site Features
- * Description: Programs, Site Settings, contact and online forms, form entries, editor roles, and dashboard help for the AAUW Ann Arbor branch website. Keep this plugin active.
- * Version: 1.1.0
+ * Description: Programs, Site Settings, contact forms, editor roles, and dashboard help for the AAUW Ann Arbor branch website. Keep this plugin active.
+ * Version: 1.0.0
  * Author: Built for AAUW Ann Arbor Inc. (MI) Branch
  */
 if (!defined('ABSPATH')) exit;
@@ -12,19 +12,21 @@ define('AAUW_SITE_URL', plugin_dir_url(__FILE__));
 require AAUW_SITE_DIR . 'inc/settings.php';
 require AAUW_SITE_DIR . 'inc/programs.php';
 require AAUW_SITE_DIR . 'inc/pages.php';
+require AAUW_SITE_DIR . 'inc/email-design.php';
 require AAUW_SITE_DIR . 'inc/forms.php';
-require AAUW_SITE_DIR . 'inc/online-forms.php';
-require AAUW_SITE_DIR . 'inc/entries.php';
-require AAUW_SITE_DIR . 'inc/updates.php';
 require AAUW_SITE_DIR . 'inc/editor.php';
 require AAUW_SITE_DIR . 'inc/admin.php';
 require AAUW_SITE_DIR . 'inc/help.php';
+require AAUW_SITE_DIR . 'inc/help-tutorials.php';
 require AAUW_SITE_DIR . 'inc/redirects.php';
 require AAUW_SITE_DIR . 'inc/cache.php';
 require AAUW_SITE_DIR . 'inc/accounts.php';
 require AAUW_SITE_DIR . 'inc/guards.php';
 require AAUW_SITE_DIR . 'inc/extras.php';
 require AAUW_SITE_DIR . 'inc/requests.php';
+require AAUW_SITE_DIR . 'inc/online-forms.php';
+require AAUW_SITE_DIR . 'inc/members.php';
+require AAUW_SITE_DIR . 'inc/members-calendar.php';
 
 register_activation_hook(__FILE__, 'aauw_site_activate');
 function aauw_site_activate() {

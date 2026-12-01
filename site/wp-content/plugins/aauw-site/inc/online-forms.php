@@ -2,62 +2,76 @@
 if (!defined('ABSPATH')) exit;
 
 /**
- * Online forms: the paper forms the branch used to download, filled in on the website instead.
+ * Online forms: Branch Membership Application, Community Member Form, Book Sale Volunteer Sign-up,
+ * Reimbursement Request, Travel Expense Report (requested by the branch, November 2026).
  *
- *  - Branch Membership Application      -> Membership Vice Presidents + Dues Treasurer
- *  - Community Member Form              -> Membership Vice Presidents + Dues Treasurer
- *  - Book Sale Volunteer Sign-up        -> Book Sale Co-Chairs
- *  - Reimbursement Request              -> Finance Treasurer
- *  - Travel Request                     -> Finance Treasurer
- *
- * Each submission is saved as an entry (Form Entries in the dashboard), emailed to the people named in
- * Site Settings as a completed form with a spreadsheet of every entry to date attached, and confirmed
- * back to the person who sent it. The spreadsheet is the "list" the officers asked for: it opens in Excel
- * or Google Sheets and is always up to date. Receipts and other files travel with the email and are kept
- * in a private folder that the web server does not serve.
- *
- * A form is placed on a page with the shortcode [aauw_online_form form="membership"] (see aauw_online_forms()
- * for the keys). The pages themselves are created by updates.php.
+ * Each form is placed on a page with the shortcode [aauw_online_form key="membership"].
+ * Every submission is (1) saved under Form Entries in the dashboard, (2) emailed to the officers named in
+ * Site Settings as a completed form, with the running spreadsheet of all entries attached, and
+ * (3) optionally copied to the person who filled it in.
  */
 
-function aauw_online_forms() {
-    static $forms = null;
-    if ($forms !== null) return $forms;
-    $pay_note = '<p>Dues are paid by check, payable to <strong>AAUW-Ann Arbor Branch</strong>. Mail it to AAUW-Ann Arbor Dues Treasurer, P.O. Box 2806, Ann Arbor, MI 48106-2806, or bring it to a branch program. Your membership starts when the Dues Treasurer receives it.</p>';
-    $forms = array(
+/* ---------------------------------------------------------------------------------------------
+ * Form definitions
+ * ------------------------------------------------------------------------------------------- */
+function aauw_oform_defs() {
+    $name_row  = array('row', '1fr 1fr', array(
+        array('type' => 'text', 'name' => 'first_name', 'label' => 'First name', 'req' => 1, 'auto' => 'given-name'),
+        array('type' => 'text', 'name' => 'last_name', 'label' => 'Last name', 'req' => 1, 'auto' => 'family-name'),
+    ));
+    $reach_row = array('row', '1fr 1fr', array(
+        array('type' => 'email', 'name' => 'email', 'label' => 'Email', 'req' => 1, 'auto' => 'email'),
+        array('type' => 'tel', 'name' => 'phone', 'label' => 'Phone', 'req' => 1, 'auto' => 'tel'),
+    ));
+    $street_row = array('row', '2fr 1fr', array(
+        array('type' => 'text', 'name' => 'street', 'label' => 'Street address', 'req' => 1, 'auto' => 'address-line1'),
+        array('type' => 'text', 'name' => 'apt', 'label' => 'Apt. or unit', 'auto' => 'address-line2'),
+    ));
+    $city_row = function ($zip_label) {
+        return array('row', '2fr 1fr 1fr', array(
+            array('type' => 'text', 'name' => 'city', 'label' => 'City', 'req' => 1, 'auto' => 'address-level2'),
+            array('type' => 'text', 'name' => 'state', 'label' => 'State', 'req' => 1, 'auto' => 'address-level1', 'value' => 'MI'),
+            array('type' => 'text', 'name' => 'zip', 'label' => $zip_label, 'req' => 1, 'auto' => 'postal-code'),
+        ));
+    };
+    $pay = array('type' => 'radio', 'name' => 'payment', 'label' => 'How will you pay?', 'req' => 1, 'options' => array('I will mail a check to the Dues Treasurer', 'I will bring a check to a branch program'));
+    $sign = array('type' => 'text', 'name' => 'signature', 'label' => 'Type your full name as your signature', 'req' => 1, 'auto' => 'name', 'csv' => 'Signature');
+    $mail = esc_html(aauw_opt('mail'));
+
+    return array(
         'membership' => array(
-            'title' => 'Branch Membership Application', 'short' => 'Membership application', 'to' => 'form_membership_to',
-            'intro' => '<p>For new members and for renewing members. It takes about five minutes. Dues for July 1, 2026 – June 30, 2027 are <strong>$115</strong>; new members joining at a Branch Program after September 1 pay the <strong>$77</strong> Shape the Future rate. <a href="/join/#dues">All membership categories and dues</a>.</p>',
-            'paper' => 'https://drive.google.com/file/d/1i-iLoqGVqGLP07IbJmOH3k7Ca8hMn2j3/view', 'paper_label' => 'Prefer paper? Print the 2026–27 application',
-            'submit' => 'Send my application',
-            'done_title' => 'Thank you. Your application is on its way.',
-            'done' => '<p>It went to the Membership Vice Presidents and the Dues Treasurer, and a copy is on its way to your email. Your membership begins when your dues check reaches the Dues Treasurer.</p>' . $pay_note,
-            'confirm_subject' => 'Your AAUW Ann Arbor membership application',
-            'confirm_note' => '<p>Thank you for applying. A Membership Vice President will be in touch, and your membership begins when your dues check reaches the Dues Treasurer.</p>' . $pay_note,
+            'title' => 'Branch Membership Application', 'noun' => 'Membership application', 'to' => 'to_membership', 'button' => 'Send my application',
+            'to_label' => 'Membership Vice Presidents and Dues Treasurer', 'first_group' => 'Application',
+            'summary' => function ($d) { return trim($d['kind'] . ' · ' . strtok((string) $d['dues'], ':'), ' ·'); },
+            'glance' => function ($d) { return array(array('Applying as', $d['kind']), array('Category', strtok((string) $d['dues'], ':')), array('Payment', aauw_oform_pay_short($d['payment']))); },
+            'intro' => '<p>For new members and for renewing members. It takes about five minutes. Dues for July 1, 2026 – June 30, 2027 are <strong>$115</strong>; new members joining at a Branch Program after September 1 pay the <strong>$77</strong> Shape the Future rate. <a href="' . esc_url(home_url('/join/#dues')) . '">All membership categories and dues</a>.</p>',
+            'thanks' => '<p>Your application is on its way to the Membership Vice Presidents and the Dues Treasurer. To finish joining, make your dues check payable to <strong>AAUW-Ann Arbor</strong> and mail it to ' . $mail . ', or bring it to a branch program.</p>',
             'fields' => array(
-                array('key' => 'kind', 'label' => 'I am applying as a', 'type' => 'radio', 'req' => true, 'opts' => array('New member', 'Renewing member')),
-                array('key' => 's_you', 'type' => 'section', 'label' => 'About you', 'text' => 'Your name as you wish it to be listed in the branch Directory.'),
-                array('key' => 'first_name', 'label' => 'First name', 'type' => 'text', 'req' => true, 'ac' => 'given-name', 'row' => 'name'),
-                array('key' => 'last_name', 'label' => 'Last name', 'type' => 'text', 'req' => true, 'ac' => 'family-name', 'row' => 'name'),
-                array('key' => 'street', 'label' => 'Street address', 'type' => 'text', 'req' => true, 'ac' => 'address-line1', 'row' => 'addr', 'rowcols' => '2fr 1fr'),
-                array('key' => 'apt', 'label' => 'Apt. or unit', 'type' => 'text', 'ac' => 'address-line2', 'row' => 'addr'),
-                array('key' => 'city', 'label' => 'City', 'type' => 'text', 'req' => true, 'ac' => 'address-level2', 'row' => 'csz', 'rowcols' => '2fr 1fr 1fr'),
-                array('key' => 'state', 'label' => 'State', 'type' => 'text', 'req' => true, 'ac' => 'address-level1', 'value' => 'MI', 'row' => 'csz'),
-                array('key' => 'zip', 'label' => 'Zip+4', 'type' => 'text', 'req' => true, 'ac' => 'postal-code', 'row' => 'csz'),
-                array('key' => 'phone', 'label' => 'Preferred phone', 'type' => 'tel', 'req' => true, 'ac' => 'tel', 'row' => 'pe'),
-                array('key' => 'email', 'label' => 'Email', 'type' => 'email', 'req' => true, 'ac' => 'email', 'row' => 'pe', 'help' => 'May be used to send you text messages about branch events.'),
-                array('key' => 's_edu', 'type' => 'section', 'label' => 'Post-secondary education', 'text' => 'At least 48 credit hours from an accredited institution. Add a second school if you like.'),
-                array('key' => 'school1', 'label' => 'College or university', 'type' => 'text', 'req' => true, 'row' => 'e1', 'rowcols' => '3fr 1fr'),
-                array('key' => 'school1_state', 'label' => 'State', 'type' => 'text', 'row' => 'e1'),
-                array('key' => 'school2', 'label' => 'Second college or university (optional)', 'type' => 'text', 'row' => 'e2', 'rowcols' => '3fr 1fr'),
-                array('key' => 'school2_state', 'label' => 'State', 'type' => 'text', 'row' => 'e2'),
-                array('key' => 's_hist', 'type' => 'section', 'label' => 'Your AAUW history'),
-                array('key' => 'prior', 'label' => 'Prior AAUW member?', 'type' => 'radio', 'req' => true, 'opts' => array('No', 'Yes')),
-                array('key' => 'prior_year', 'label' => 'If yes, year joined', 'type' => 'text', 'row' => 'pr'),
-                array('key' => 'prior_where', 'label' => 'If not in Ann Arbor, where?', 'type' => 'text', 'row' => 'pr'),
-                array('key' => 'how_heard', 'label' => 'How did you learn about AAUW Ann Arbor?', 'type' => 'text'),
-                array('key' => 's_vol', 'type' => 'section', 'label' => 'Volunteer opportunities', 'text' => 'Please check all that apply. Members make the branch run, and there is a place for every talent.'),
-                array('key' => 'volunteer', 'label' => 'I might help with', 'type' => 'checks', 'opts' => array(
+                array('type' => 'radio', 'name' => 'kind', 'label' => 'I am applying as a', 'req' => 1, 'options' => array('New member', 'Renewing member')),
+                array('section', 'About you', 'Your name as you wish it to be listed in the branch Directory.'),
+                $name_row, $street_row, $city_row('Zip+4'),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'tel', 'name' => 'phone', 'label' => 'Preferred phone', 'req' => 1, 'auto' => 'tel'),
+                    array('type' => 'email', 'name' => 'email', 'label' => 'Email', 'req' => 1, 'auto' => 'email', 'hint' => 'May be used to send you text messages about branch events.'),
+                )),
+                array('section', 'Post-secondary education', 'At least 48 credit hours from an accredited institution. Add a second school if you like.'),
+                array('row', '3fr 1fr', array(
+                    array('type' => 'text', 'name' => 'school1', 'label' => 'College or university', 'req' => 1),
+                    array('type' => 'text', 'name' => 'school1_state', 'label' => 'State', 'csv' => 'College 1 state'),
+                )),
+                array('row', '3fr 1fr', array(
+                    array('type' => 'text', 'name' => 'school2', 'label' => 'Second college or university (optional)'),
+                    array('type' => 'text', 'name' => 'school2_state', 'label' => 'State', 'csv' => 'College 2 state'),
+                )),
+                array('section', 'Your AAUW history', ''),
+                array('type' => 'radio', 'name' => 'prior', 'label' => 'Prior AAUW member?', 'req' => 1, 'options' => array('No', 'Yes')),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'text', 'name' => 'prior_year', 'label' => 'If yes, year joined'),
+                    array('type' => 'text', 'name' => 'prior_where', 'label' => 'If not in Ann Arbor, where?'),
+                )),
+                array('type' => 'text', 'name' => 'how_heard', 'label' => 'How did you learn about AAUW Ann Arbor?'),
+                array('section', 'Volunteer opportunities', 'Please check all that apply. Members make the branch run, and there is a place for every talent.'),
+                array('type' => 'checkbox', 'name' => 'volunteer', 'label' => 'I might help with', 'options' => array(
                     'Raising funds for scholarships excites me: I might help with the Book Sale and/or the Mah-Jongg Tournament. I may have other ideas, too.',
                     'I want to support girls interested in STEM fields (Girls Group, Digital Divas). How can I help?',
                     'The More the Merrier is my thing: maybe I could help promote diversity in the branch.',
@@ -67,556 +81,778 @@ function aauw_online_forms() {
                     'Numbers are my thing: I might be willing to help with financial matters.',
                     'I have some experience with publishing: could I help with the directory and/or newsletter?',
                 )),
-                array('key' => 's_dues', 'type' => 'section', 'label' => 'Dues', 'text' => 'July 1, 2026 – June 30, 2027. Regular dues include national, state, and branch membership.'),
-                array('key' => 'dues', 'label' => 'Membership category', 'type' => 'radio', 'req' => true, 'opts' => array(
+                array('section', 'Dues', 'July 1, 2026 – June 30, 2027. Regular dues include national, state, and branch membership.'),
+                array('type' => 'radio', 'name' => 'dues', 'label' => 'Membership category', 'req' => 1, 'options' => array(
                     'Regular membership, $115',
                     'Shape the Future, $77: new members joining at a Branch Program after September 1',
                     'Life Member, $39: lifetime national dues already paid; state and branch dues only',
                     'In-State Dual Member, $24: national and state dues paid through another Michigan branch',
                     'Out-of-State Dual Member, $39: national and state dues paid through a branch outside Michigan',
                 )),
-                array('key' => 'payment', 'label' => 'How will you pay?', 'type' => 'radio', 'req' => true, 'opts' => array('I will mail a check to the Dues Treasurer', 'I will bring a check to a branch program')),
-                array('key' => 'n_tax', 'type' => 'note', 'text' => '<p class="hint">Both AAUW (founded 1881) and AAUW Ann Arbor Branch, Inc. (founded 1902) are 501(c)(3) nonprofit organizations. Of your $115 in dues, $100 is tax deductible as a charitable contribution; for Shape the Future members, $62.</p>'),
-                array('key' => 's_sign', 'type' => 'section', 'label' => 'Confirm and sign'),
-                array('key' => 'eligible', 'type' => 'check', 'req' => true, 'label' => 'I am a graduate with an associate or equivalent (for example, RN), baccalaureate, or higher degree from a qualified educational institution, and the information above is correct.'),
-                array('key' => 'signature', 'label' => 'Type your full name as your signature', 'type' => 'text', 'req' => true, 'ac' => 'name'),
+                $pay,
+                array('note', 'Both AAUW (founded 1881) and AAUW Ann Arbor Branch, Inc. (founded 1902) are 501(c)(3) nonprofit organizations. Of your $115 in dues, $100 is tax deductible as a charitable contribution; for Shape the Future members, $62.'),
+                array('section', 'Confirm and sign', ''),
+                array('type' => 'consent', 'name' => 'eligible', 'label' => 'I am a graduate with an associate or equivalent (for example, RN), baccalaureate, or higher degree from a qualified educational institution, and the information above is correct.', 'csv' => 'Confirmed eligible'),
+                $sign,
             ),
         ),
         'community' => array(
-            'title' => 'Community Member Form', 'short' => 'Community member form', 'to' => 'form_community_to',
+            'title' => 'Community Member Form', 'noun' => 'Community member form', 'to' => 'to_membership', 'button' => 'Send my form',
+            'to_label' => 'Membership Vice Presidents and Dues Treasurer', 'first_group' => 'About you',
+            'summary' => function ($d) { return 'Community Member · $24 annual branch dues'; },
+            'glance' => function ($d) { return array(array('Dues', '$24 a year'), array('Payment', aauw_oform_pay_short($d['payment'])), array('Holds a degree', $d['degree'])); },
             'intro' => '<p>Community membership in the AAUW Ann Arbor branch is open to anyone who supports the mission of AAUW (to advance gender equity through research, education, and advocacy) but does not hold the associate, baccalaureate, or higher degree that regular membership requires. Community members pay annual branch dues of <strong>$24</strong> and may take part in all branch activities open to regular members, including interest groups, but may not vote, hold office, or serve on committees.</p>',
-            'paper' => '/wp-content/uploads/2026/11/Community-Membership-in-Branch-PDF.pdf', 'paper_label' => 'Prefer paper? Print the form',
-            'submit' => 'Send my form',
-            'done_title' => 'Thank you. Your form is on its way.',
-            'done' => '<p>It went to the Membership Vice Presidents and the Dues Treasurer, and a copy is on its way to your email. Your membership begins when your $24 dues check reaches the Dues Treasurer.</p><p>Make your check payable to <strong>AAUW-Ann Arbor</strong> and mail it to Dues Treasurer, AAUW-Ann Arbor branch, P.O. Box 2806, Ann Arbor, MI 48106-2806. Branch dues are tax deductible to the extent provided by law.</p>',
-            'confirm_subject' => 'Your AAUW Ann Arbor community member form',
-            'confirm_note' => '<p>Thank you. A Membership Vice President will be in touch, and your membership begins when your $24 dues check reaches the Dues Treasurer.</p><p>Make your check payable to <strong>AAUW-Ann Arbor</strong> and mail it to Dues Treasurer, AAUW-Ann Arbor branch, P.O. Box 2806, Ann Arbor, MI 48106-2806.</p>',
+            'thanks' => '<p>Your form is on its way to the Membership Vice Presidents and the Dues Treasurer. To finish, make your $24 dues check payable to <strong>AAUW-Ann Arbor</strong> and mail it to ' . $mail . ', or bring it to a branch program.</p>',
             'fields' => array(
-                array('key' => 's_you', 'type' => 'section', 'label' => 'About you', 'text' => 'Your first name as you wish it to be listed.'),
-                array('key' => 'first_name', 'label' => 'First name', 'type' => 'text', 'req' => true, 'ac' => 'given-name', 'row' => 'name'),
-                array('key' => 'last_name', 'label' => 'Last name', 'type' => 'text', 'req' => true, 'ac' => 'family-name', 'row' => 'name'),
-                array('key' => 'street', 'label' => 'Street address', 'type' => 'text', 'req' => true, 'ac' => 'address-line1', 'row' => 'addr', 'rowcols' => '2fr 1fr'),
-                array('key' => 'apt', 'label' => 'Apt. or unit', 'type' => 'text', 'ac' => 'address-line2', 'row' => 'addr'),
-                array('key' => 'city', 'label' => 'City', 'type' => 'text', 'req' => true, 'ac' => 'address-level2', 'row' => 'csz', 'rowcols' => '2fr 1fr 1fr'),
-                array('key' => 'state', 'label' => 'State', 'type' => 'text', 'req' => true, 'ac' => 'address-level1', 'value' => 'MI', 'row' => 'csz'),
-                array('key' => 'zip', 'label' => '9-digit zip code', 'type' => 'text', 'req' => true, 'ac' => 'postal-code', 'row' => 'csz'),
-                array('key' => 'phone', 'label' => 'Preferred phone', 'type' => 'tel', 'req' => true, 'ac' => 'tel', 'row' => 'ph'),
-                array('key' => 'phone2', 'label' => 'Alternate phone', 'type' => 'tel', 'row' => 'ph'),
-                array('key' => 'email', 'label' => 'Email', 'type' => 'email', 'req' => true, 'ac' => 'email'),
-                array('key' => 's_elig', 'type' => 'section', 'label' => 'Eligibility'),
-                array('key' => 'degree', 'label' => 'Do you have an associate, bachelor\'s, or higher degree?', 'type' => 'radio', 'req' => true, 'opts' => array('No', 'Yes'), 'help' => 'If yes, you qualify for regular membership instead; see the Branch Membership Application.'),
-                array('key' => 'prior', 'label' => 'Prior community member of AAUW Ann Arbor?', 'type' => 'radio', 'req' => true, 'opts' => array('No', 'Yes')),
-                array('key' => 'prior_when', 'label' => 'If yes, when?', 'type' => 'text'),
-                array('key' => 's_dues', 'type' => 'section', 'label' => 'Dues', 'text' => 'Annual dues: $24, payable by check to AAUW-Ann Arbor. Community membership does not include national AAUW or AAUW Michigan membership.'),
-                array('key' => 'payment', 'label' => 'How will you pay?', 'type' => 'radio', 'req' => true, 'opts' => array('I will mail a check to the Dues Treasurer', 'I will bring a check to a branch program')),
-                array('key' => 's_sign', 'type' => 'section', 'label' => 'Confirm and sign'),
-                array('key' => 'agree', 'type' => 'check', 'req' => true, 'label' => 'I support the AAUW mission, and the information above is correct.'),
-                array('key' => 'signature', 'label' => 'Type your full name as your signature', 'type' => 'text', 'req' => true, 'ac' => 'name'),
+                array('section', 'About you', 'Your first name as you wish it to be listed.'),
+                $name_row, $street_row, $city_row('9-digit zip code'),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'tel', 'name' => 'phone', 'label' => 'Preferred phone', 'req' => 1, 'auto' => 'tel'),
+                    array('type' => 'tel', 'name' => 'phone2', 'label' => 'Alternate phone'),
+                )),
+                array('type' => 'email', 'name' => 'email', 'label' => 'Email', 'req' => 1, 'auto' => 'email'),
+                array('section', 'Eligibility', ''),
+                array('type' => 'radio', 'name' => 'degree', 'label' => 'Do you have an associate, bachelor\'s, or higher degree?', 'req' => 1, 'options' => array('No', 'Yes'), 'hint' => 'If yes, you qualify for regular membership instead; see the <a href="' . esc_url(home_url('/join/apply/')) . '">Branch Membership Application</a>.'),
+                array('type' => 'radio', 'name' => 'prior', 'label' => 'Prior community member of AAUW Ann Arbor?', 'req' => 1, 'options' => array('No', 'Yes')),
+                array('type' => 'text', 'name' => 'prior_when', 'label' => 'If yes, when?'),
+                array('section', 'Dues', 'Annual dues: $24, payable by check to AAUW-Ann Arbor. Community membership does not include national AAUW or AAUW Michigan membership.'),
+                $pay,
+                array('section', 'Confirm and sign', ''),
+                array('type' => 'consent', 'name' => 'agree', 'label' => 'I support the AAUW mission, and the information above is correct.', 'csv' => 'Supports the mission'),
+                $sign,
             ),
         ),
+        /* The three forms below follow the branch's paper forms (Members > Forms on the old site):
+           "Book Sorting and Sale Volunteer Sign-up Form", "Reimbursement Request Form" (rev. July 2018) with its
+           "Category listings", and "Travel Expense Report" (rev. Dec. 2013). */
         'booksale' => array(
-            'title' => 'Book Sale Volunteer Sign-up', 'short' => 'Book sale volunteer', 'to' => 'form_booksale_to',
-            'intro' => '<p>More than 100 members make the Used Book Sale happen every year, from collecting and sorting books all summer to the three sale days in September at Washtenaw Community College. Tell the Book Sale Co-Chairs where and when you can help, and they will be in touch.</p>',
-            'submit' => 'Sign me up',
-            'done_title' => 'Thank you for volunteering.',
-            'done' => '<p>Your sign-up went to the Book Sale Co-Chairs, and a copy is on its way to your email. They will contact you as the sale approaches with dates and details.</p>',
-            'confirm_subject' => 'Your AAUW Ann Arbor Book Sale volunteer sign-up',
-            'confirm_note' => '<p>Thank you for volunteering. The Book Sale Co-Chairs will contact you as the sale approaches with dates and details.</p>',
+            'title' => 'Book Sale Volunteer Sign-up', 'noun' => 'Book sale volunteer', 'to' => 'to_booksale', 'button' => 'Sign me up',
+            'to_label' => 'Book Sale Co-Chairs', 'first_group' => 'Volunteer',
+            'summary' => function ($d) { $n = count((array) $d['sorting']) + count((array) $d['sale']); return $n . ($n === 1 ? ' job' : ' jobs') . ' selected' . ((string) $d['give'] !== '' ? ' · donation' : ''); },
+            'glance' => function ($d) { return array(array('Sorting jobs', (string) count((array) $d['sorting'])), array('Sale jobs', (string) count((array) $d['sale'])), array('Sale shifts', (string) count((array) $d['shifts']))); },
+            'intro' => '<p>Our annual Used Book Sale funds scholarships for women at the U of M, EMU, and WCC, and supports AAUW Funds. Your involvement is very important! Check every job you would like to do, and the Book Sale Co-Chairs will be in touch with dates and details.</p>',
+            'thanks' => '<p>Thank you for offering to help. Your sign-up is on its way to the Book Sale Co-Chairs, and one of them will be in touch.</p>',
             'fields' => array(
-                array('key' => 'first_name', 'label' => 'First name', 'type' => 'text', 'req' => true, 'ac' => 'given-name', 'row' => 'name'),
-                array('key' => 'last_name', 'label' => 'Last name', 'type' => 'text', 'req' => true, 'ac' => 'family-name', 'row' => 'name'),
-                array('key' => 'email', 'label' => 'Email', 'type' => 'email', 'req' => true, 'ac' => 'email', 'row' => 'pe'),
-                array('key' => 'phone', 'label' => 'Phone', 'type' => 'tel', 'req' => true, 'ac' => 'tel', 'row' => 'pe'),
-                array('key' => 'member', 'label' => 'Are you an AAUW Ann Arbor member?', 'type' => 'radio', 'req' => true, 'opts' => array('Yes', 'Not yet, but I would like to help')),
-                array('key' => 's_where', 'type' => 'section', 'label' => 'Where would you like to help?', 'text' => 'Check all that interest you.'),
-                array('key' => 'jobs', 'label' => 'Jobs', 'type' => 'checks', 'req' => true, 'opts' => array(
-                    'Book collection: receiving donations at the collection site (June and July)',
-                    'Sorting and pricing: weekday mornings through the summer',
-                    'Set-up at Washtenaw Community College: the days before the sale',
-                    'Sale days: cashier and checkout',
-                    'Sale days: floor help, restocking, and helping shoppers',
-                    'Clean-up and pack-out: Sunday afternoon after the sale',
-                    'Moving boxes and loading trucks',
-                    'Wherever I am needed',
+                $name_row, $reach_row,
+                array('section', 'Sorting, June and July', 'Books are donated and sorted on Mondays, Thursdays, and Saturdays, 10:00 am to 2:00 pm. Please check all the jobs you would like to do.'),
+                array('type' => 'checkbox', 'name' => 'sorting', 'label' => 'Sorting volunteer jobs', 'options' => array(
+                    'Rough sorting',
+                    'Triage',
+                    'Greeting donors: I can help lift boxes from cars',
+                    'Greeting donors, but no lifting',
+                    'Breaking down and making up boxes',
+                    'Cleaning the site at the end of sorting',
+                    'Moving sorting and sale supplies to or from storage (moderate lifting required)',
                 )),
-                array('key' => 'when', 'label' => 'When are you usually available?', 'type' => 'checks', 'opts' => array('Weekday mornings', 'Weekday afternoons', 'Evenings', 'Weekends')),
-                array('key' => 'lifting', 'label' => 'Can you lift and carry boxes of books (about 25 pounds)?', 'type' => 'radio', 'opts' => array('Yes', 'Some', 'No, please give me a seated job')),
-                array('key' => 'subjects', 'label' => 'Subject areas you know well (optional)', 'type' => 'text', 'help' => 'Books are sorted into 75 categories, from art to zoology. Sorting goes faster with people who know a subject.'),
-                array('key' => 'notes', 'label' => 'Anything else we should know? (optional)', 'type' => 'textarea', 'rows' => 3),
+                array('type' => 'checkbox', 'name' => 'pickup', 'label' => 'I can collect bags of books offsite in the', 'options' => array('Northeast', 'Northwest', 'Southeast', 'Southwest')),
+                array('type' => 'checkbox', 'name' => 'interests', 'label' => 'Preferred areas of interest', 'options' => array('Fiction/Literature', 'Music', 'Languages', 'History', 'Children', 'Cookbooks', 'CDs/DVDs', 'Art/Architecture', 'Journals/gift books', 'Wherever needed')),
+                array('type' => 'text', 'name' => 'favorite', 'label' => 'Favorite category, if any (optional)'),
+                array('section', 'The sale, in September', 'Three sale days, Friday through Sunday, at Washtenaw Community College, with set-up the Thursday before.'),
+                array('type' => 'checkbox', 'name' => 'sale', 'label' => 'Sale jobs I would like to do', 'options' => array(
+                    'Set-up on the Thursday before the sale: unpack boxes and organize the site',
+                    'Cashier: collect money from customers and dealers',
+                    'Credit card Square reader: a 30-minute training session is held before the sale',
+                    'Floor walker: help customers find books, answer questions, shelve and straighten books',
+                    'Greeter and exit checker: greet people coming in, thank customers and check receipts as they leave',
+                    'Membership table: help members and invite prospective ones to join',
+                    'Clean-up on Sunday after the sale closes',
+                )),
+                array('type' => 'checkbox', 'name' => 'shifts', 'label' => 'When I can work at the sale', 'options' => array(
+                    'Friday, 8:00 to 10:00 am', 'Friday, 10:00 am to 12:30 pm', 'Friday, 12:30 to 3:00 pm', 'Friday, 3:00 to 5:30 pm', 'Friday, 5:30 to 8:00 pm',
+                    'Saturday, 10:00 am to 12:30 pm', 'Saturday, 12:30 to 3:00 pm', 'Saturday, 3:00 to 5:30 pm', 'Saturday, 5:30 to 8:00 pm',
+                    'Sunday, 10:00 am to 12:30 pm', 'Sunday, 12:30 to 3:00 pm',
+                )),
+                array('type' => 'text', 'name' => 'shifts_other', 'label' => 'Other times I could work (optional)'),
+                array('section', 'Supporting the sale with a gift', 'Optional. Make your check payable to AAUW-Ann Arbor Branch, write "donation to the Book Sale" on the memo line, and mail it to ' . aauw_opt('mail') . '.'),
+                array('type' => 'radio', 'name' => 'give', 'label' => 'A donation (optional)', 'options' => array(
+                    'I cannot work at sorting or the sale this year, but I am supporting the Book Sale by mailing a check',
+                    'I am volunteering to work on the sale and would also like to donate by sending a check',
+                )),
+                array('type' => 'money', 'name' => 'donation', 'label' => 'Amount of the check (optional)'),
+                array('note', 'AAUW-Ann Arbor Branch is a 501(c)(3) public charity. Your donation is tax deductible to the extent provided by law.'),
+                array('type' => 'textarea', 'name' => 'notes', 'label' => 'Anything else we should know? (optional)'),
             ),
         ),
         'reimbursement' => array(
-            'title' => 'Reimbursement Request', 'short' => 'Reimbursement request', 'to' => 'form_reimbursement_to',
-            'intro' => '<p>For expenses you have paid on behalf of the branch. Attach your receipts, and the Finance Treasurer will mail a check to the address you give.</p>',
-            'submit' => 'Send my request',
-            'done_title' => 'Thank you. Your request is on its way.',
-            'done' => '<p>It went to the Finance Treasurer with your receipts, and a copy is on its way to your email.</p>',
-            'confirm_subject' => 'Your AAUW Ann Arbor reimbursement request',
-            'confirm_note' => '<p>Your request and receipts went to the Finance Treasurer. A check will be mailed to the address you gave.</p>',
+            'title' => 'Reimbursement Request', 'noun' => 'Reimbursement request', 'to' => 'to_finance', 'button' => 'Send my request', 'private' => 1, 'print' => 1,
+            'to_label' => 'Finance Treasurer', 'first_group' => 'Requested by',
+            'summary' => function ($d) { return $d['category'] . ' · ' . aauw_oform_total($d['expenses']); },
+            'glance' => function ($d) { $n = count((array) $d['receipts']); return array(array('Total', aauw_oform_total($d['expenses'])), array('Category', $d['category']), array('Receipts', $n . ($n === 1 ? ' file' : ' files'))); },
+            'intro' => '<p>For branch and Book Sale expenses you have paid yourself. List each purchase, attach all the receipts, and the Finance Treasurer will mail a check to the address you give.</p>',
+            'thanks' => '<p>Your request and receipts are on their way to the Finance Treasurer, who will mail a check to the address you gave.</p>',
             'fields' => array(
-                array('key' => 'first_name', 'label' => 'First name', 'type' => 'text', 'req' => true, 'ac' => 'given-name', 'row' => 'name'),
-                array('key' => 'last_name', 'label' => 'Last name', 'type' => 'text', 'req' => true, 'ac' => 'family-name', 'row' => 'name'),
-                array('key' => 'email', 'label' => 'Email', 'type' => 'email', 'req' => true, 'ac' => 'email', 'row' => 'pe'),
-                array('key' => 'phone', 'label' => 'Phone', 'type' => 'tel', 'req' => true, 'ac' => 'tel', 'row' => 'pe'),
-                array('key' => 'address', 'label' => 'Mailing address for the check', 'type' => 'textarea', 'req' => true, 'rows' => 2, 'ac' => 'street-address'),
-                array('key' => 's_what', 'type' => 'section', 'label' => 'What the expenses were for'),
-                array('key' => 'activity', 'label' => 'Committee or activity', 'type' => 'select', 'req' => true, 'opts' => array('Used Book Sale', 'Monthly programs', 'Membership', 'Newsletter or directory', 'STEM and Digital Divas', 'Interest group', 'Board or administration', 'Other')),
-                array('key' => 'purpose', 'label' => 'Purpose (what was bought, and for which event or purpose)', 'type' => 'text', 'req' => true),
-                array('key' => 'expenses', 'label' => 'Expenses', 'type' => 'table', 'rows' => 6, 'cols' => array(array('date', 'Date', 'date'), array('item', 'Description', 'text'), array('amount', 'Amount', 'money')), 'total' => 'amount'),
-                array('key' => 'receipts', 'label' => 'Receipts', 'type' => 'file', 'req' => true, 'help' => 'Photos or PDFs of each receipt, up to six files, 8 MB each.'),
-                array('key' => 'approved_by', 'label' => 'Approved by (committee chair or officer)', 'type' => 'text', 'req' => true),
-                array('key' => 'notes', 'label' => 'Notes (optional)', 'type' => 'textarea', 'rows' => 3),
-                array('key' => 'certify', 'type' => 'check', 'req' => true, 'label' => 'These expenses were for branch business, I paid them myself, and they are not being reimbursed from any other source.'),
-                array('key' => 'signature', 'label' => 'Type your full name as your signature', 'type' => 'text', 'req' => true, 'ac' => 'name'),
+                $name_row, $reach_row, $street_row, $city_row('Zip'),
+                array('section', 'Your committee position', ''),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'select', 'name' => 'committee', 'label' => 'Associated committee', 'req' => 1, 'options' => array('Executive Committee', 'Appointed Directors', 'Appointed Chairs/Committees', 'Book Sale')),
+                    array('type' => 'text', 'name' => 'position', 'label' => 'Your position', 'req' => 1),
+                )),
+                array('section', 'What you bought', 'More than one purchase may be listed.'),
+                array('type' => 'select', 'name' => 'category', 'label' => 'Expense category', 'req' => 1, 'hint' => 'From the branch\'s category listings for reimbursement requests. If your purchases fall under more than one category, name the category in each description below.', 'options' => array(
+                    'Branch: Interest Groups & Open House', 'Branch: Officer/Director/Chair', 'Branch: Luncheons (winter/spring)', 'Branch: President\'s Discretionary Fund', 'Branch: Evening Programs', 'Branch: Social/Name Tags',
+                    'Branch: National Convention Expenses', 'Branch: State Convention/Conference Incentive', 'Branch: NCCWSL', 'Branch: Digital Divas', 'Branch: Other Initiatives', 'Branch: Miscellaneous',
+                    'Book Sale publicity: Postage/Spring Mailing', 'Book Sale publicity: Printing (flyers/bookmarks)', 'Book Sale publicity: Miscellaneous',
+                    'Book Sale sorting: Labels/Housekeeping/Supplies', 'Book Sale sorting: Copying', 'Book Sale sorting: Recycle permit', 'Book Sale sorting: Truck rental (July-Aug)', 'Book Sale sorting: Rental (Saline moves)', 'Book Sale sorting: Labor (Saline moves)', 'Book Sale sorting: Equipment', 'Book Sale sorting: Miscellaneous',
+                    'Book Sale, the sale: Printing (flyers/price list)', 'Book Sale, the sale: Printing (sales receipts)', 'Book Sale, the sale: Truck rental (move to Saline)', 'Book Sale, the sale: Dolly/Hand Truck rental', 'Book Sale, the sale: Hardware/Software', 'Book Sale, the sale: Miscellaneous',
+                )),
+                array('type' => 'text', 'name' => 'purpose', 'label' => 'Reason for purchase', 'req' => 1),
+                array('type' => 'table', 'name' => 'expenses', 'label' => 'Each item', 'req' => 1, 'rows' => 6, 'cols' => array('date' => array('Date', 'date'), 'item' => array('Description', 'text'), 'amount' => array('Amount', 'money'))),
+                array('type' => 'file', 'name' => 'receipts', 'label' => 'Receipts', 'req' => 1, 'hint' => 'Attach all applicable receipts: photos or PDFs, up to six files, 8 MB each.'),
+                array('type' => 'textarea', 'name' => 'notes', 'label' => 'Additional information (optional)'),
+                array('type' => 'consent', 'name' => 'certify', 'label' => 'These expenses were for branch business, I paid them myself, and they are not being reimbursed from any other source.', 'csv' => 'Certified'),
+                $sign,
             ),
         ),
         'travel' => array(
-            'title' => 'Travel Request', 'short' => 'Travel request', 'to' => 'form_travel_to',
-            'intro' => '<p>To ask the branch to fund travel to an AAUW event, such as the state convention, the national convention, or NCCWSL. Send it before you travel; the Finance Treasurer will reply with what the branch can cover.</p>',
-            'submit' => 'Send my request',
-            'done_title' => 'Thank you. Your request is on its way.',
-            'done' => '<p>It went to the Finance Treasurer, and a copy is on its way to your email. You will hear back about what the branch can cover.</p>',
-            'confirm_subject' => 'Your AAUW Ann Arbor travel request',
-            'confirm_note' => '<p>Your request went to the Finance Treasurer, who will reply about what the branch can cover. Keep your receipts; reimbursement follows the trip.</p>',
+            'title' => 'Travel Expense Report', 'noun' => 'Travel expense report', 'to' => 'to_finance', 'button' => 'Send my report', 'private' => 1, 'print' => 1,
+            'to_label' => 'Finance Treasurer', 'first_group' => 'Submitted by',
+            'summary' => function ($d) { return trim($d['purpose'] . ' · ' . aauw_oform_total($d['costs']), ' ·'); },
+            'glance' => function ($d) { $t = (float) str_replace(array('$', ','), '', aauw_oform_total($d['costs'])); return array(array('Total expenses', '$' . number_format($t, 2)), array('Dates', aauw_oform_dates($d['date_from'], $d['date_to'])), array('Balance due', '$' . number_format($t - (float) $d['advance'], 2))); },
+            'intro' => '<p>To be reimbursed for travel on branch business, such as a convention or conference. Send this report, with your receipts, to the Finance Treasurer <strong>within 30 days</strong> after the conference ends. Receipts are required for flights, hotel, and registration.</p>',
+            'thanks' => '<p>Your travel expense report and receipts are on their way to the Finance Treasurer, who will mail a check to the address you gave.</p>',
             'fields' => array(
-                array('key' => 'first_name', 'label' => 'First name', 'type' => 'text', 'req' => true, 'ac' => 'given-name', 'row' => 'name'),
-                array('key' => 'last_name', 'label' => 'Last name', 'type' => 'text', 'req' => true, 'ac' => 'family-name', 'row' => 'name'),
-                array('key' => 'email', 'label' => 'Email', 'type' => 'email', 'req' => true, 'ac' => 'email', 'row' => 'pe'),
-                array('key' => 'phone', 'label' => 'Phone', 'type' => 'tel', 'req' => true, 'ac' => 'tel', 'row' => 'pe'),
-                array('key' => 's_trip', 'type' => 'section', 'label' => 'The trip'),
-                array('key' => 'event', 'label' => 'Event', 'type' => 'select', 'req' => true, 'opts' => array('AAUW Michigan state convention', 'AAUW National Convention', 'NCCWSL (National Conference for College Women Student Leaders)', 'Other AAUW event')),
-                array('key' => 'event_name', 'label' => 'Event name or details', 'type' => 'text', 'req' => true, 'row' => 'ev', 'rowcols' => '2fr 1fr'),
-                array('key' => 'location', 'label' => 'Location', 'type' => 'text', 'req' => true, 'row' => 'ev'),
-                array('key' => 'date_from', 'label' => 'First day', 'type' => 'date', 'req' => true, 'row' => 'dt'),
-                array('key' => 'date_to', 'label' => 'Last day', 'type' => 'date', 'req' => true, 'row' => 'dt'),
-                array('key' => 'role', 'label' => 'Your role', 'type' => 'select', 'req' => true, 'opts' => array('Branch delegate', 'Attendee', 'Presenter or panelist', 'Student (NCCWSL)', 'Other')),
-                array('key' => 'purpose', 'label' => 'Purpose, and what the branch gains', 'type' => 'textarea', 'req' => true, 'rows' => 4),
-                array('key' => 's_cost', 'type' => 'section', 'label' => 'Estimated costs', 'text' => 'Your best estimates are fine.'),
-                array('key' => 'costs', 'label' => 'Costs', 'type' => 'table', 'rowlabels' => array('Registration', 'Transportation', 'Lodging', 'Meals', 'Other'), 'cols' => array(array('note', 'Details', 'text'), array('amount', 'Amount', 'money')), 'total' => 'amount'),
-                array('key' => 'requested', 'label' => 'Amount requested from the branch', 'type' => 'money', 'req' => true, 'row' => 'rq'),
-                array('key' => 'other_funding', 'label' => 'Other funding (optional)', 'type' => 'text', 'row' => 'rq', 'help' => 'For example, a state or national scholarship, or your own share.'),
-                array('key' => 'approved_by', 'label' => 'Discussed with (officer or committee chair)', 'type' => 'text'),
-                array('key' => 'notes', 'label' => 'Notes (optional)', 'type' => 'textarea', 'rows' => 3),
-                array('key' => 'certify', 'type' => 'check', 'req' => true, 'label' => 'The information above is accurate, and I will provide receipts after the trip.'),
-                array('key' => 'signature', 'label' => 'Type your full name as your signature', 'type' => 'text', 'req' => true, 'ac' => 'name'),
+                $name_row, $reach_row, $street_row, $city_row('Zip'),
+                array('section', 'The trip', ''),
+                array('type' => 'text', 'name' => 'purpose', 'label' => 'Purpose of the trip', 'req' => 1, 'hint' => 'For example, the AAUW Michigan state convention.'),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'text', 'name' => 'travel_from', 'label' => 'Travel from', 'req' => 1),
+                    array('type' => 'text', 'name' => 'travel_to', 'label' => 'Travel to', 'req' => 1),
+                )),
+                array('row', '1fr 1fr', array(
+                    array('type' => 'date', 'name' => 'date_from', 'label' => 'First day of travel', 'req' => 1),
+                    array('type' => 'date', 'name' => 'date_to', 'label' => 'Last day of travel', 'req' => 1),
+                )),
+                array('section', 'Expenses', 'Enter the total for each kind of expense, with the dates and details beside it.'),
+                array('type' => 'table', 'name' => 'costs', 'label' => 'Expenses', 'req' => 1, 'fixed' => array('Airfare', 'Hotel', 'Meals', 'Transportation (30 cents a mile, taxi, parking, tolls)', 'Phone/Internet', 'Tips', 'Other (please specify)'), 'first' => 'Expense', 'cols' => array('note' => array('Dates and details', 'text'), 'amount' => array('Amount', 'money'))),
+                array('type' => 'text', 'name' => 'mileage', 'label' => 'Mileage in your own car (optional)', 'hint' => 'How many miles, and from where to where; for example, 62 miles, home to the airport and back.'),
+                array('type' => 'text', 'name' => 'meals_covered', 'label' => 'Meals covered by the conference (optional)', 'hint' => 'A per diem may be used as you wish, for food, tips, and other incidental expenses. Travel days are reimbursed at half the per diem rate. The rate depends on the city; look it up at <a href="https://www.gsa.gov/perdiem">gsa.gov/perdiem</a>. If the conference covered a meal, subtract $10 for breakfast, $20 for lunch, or $30 for dinner.'),
+                array('type' => 'textarea', 'name' => 'shared', 'label' => 'Shared expenses (optional)', 'hint' => 'If a room or meal was shared, or a receipt covers more than one person, list everyone included and how it was split.'),
+                array('type' => 'money', 'name' => 'advance', 'label' => 'Travel advance already received (optional)'),
+                array('type' => 'file', 'name' => 'receipts', 'label' => 'Receipts', 'req' => 1, 'hint' => 'Photos or PDFs of each receipt, up to six files, 8 MB each. Reimbursement cannot be made without receipts.'),
+                array('type' => 'textarea', 'name' => 'notes', 'label' => 'Notes (optional)'),
+                array('type' => 'consent', 'name' => 'certify', 'label' => 'These expenses were for branch travel, I paid them myself, and they are not being reimbursed from any other source.', 'csv' => 'Certified'),
+                $sign,
             ),
         ),
     );
-    return $forms;
 }
-/** Site-relative links ("/join/") become full addresses. */
-function aauw_oform_url($u) { return (strlen($u) && $u[0] === '/') ? home_url($u) : $u; }
-function aauw_online_form($key) { $f = aauw_online_forms(); return isset($f[$key]) ? array_merge(array('key' => $key), $f[$key]) : null; }
-
-/* ---------- Entries are a private post type: never public, listed on the Form Entries screen ---------- */
-add_action('init', function () {
-    register_post_type('aauw_entry', array(
-        'labels' => array('name' => 'Form entries', 'singular_name' => 'Form entry'),
-        'public' => false, 'show_ui' => false, 'supports' => array('title'), 'capability_type' => 'post', 'map_meta_cap' => true,
-    ));
-});
-
-/* ---------- Rendering ---------- */
-add_shortcode('aauw_online_form', function ($atts) {
-    $atts = shortcode_atts(array('form' => ''), $atts);
-    $form = aauw_online_form(sanitize_key($atts['form']));
-    if (!$form) return '<p class="callout callout--red">This form is not set up yet.</p>';
-    $prefill = array(); $errors = array();
-    if (!empty($_GET['retry'])) {
-        $saved = get_transient('aauw_oform_' . sanitize_key($_GET['retry']));
-        if (is_array($saved) && $saved['form'] === $form['key']) { $prefill = $saved['data']; $errors = $saved['errors']; }
-    }
-    return aauw_oform_render($form, $prefill, $errors);
-});
-
-function aauw_oform_render($form, $prefill = array(), $errors = array()) {
-    $id = 'oform-' . $form['key'];
-    ob_start();
-    echo '<div class="oform" id="' . esc_attr($id) . '">';
-    if (!empty($_GET['sent'])) {
-        echo '<div class="notice--ok" id="form-done" tabindex="-1"><h2>' . esc_html($form['done_title']) . '</h2>' . wp_kses_post($form['done']) . '</div>';
-        echo '<p><a href="' . esc_url(remove_query_arg(array('sent', 'retry'))) . '">Fill in another</a></p></div>';
-        return ob_get_clean();
-    }
-    echo wp_kses_post($form['intro']);
-    if (!empty($form['paper'])) echo '<p class="oform__paper"><a href="' . esc_url(aauw_oform_url($form['paper'])) . '" rel="noopener">' . esc_html($form['paper_label']) . '</a>.</p>';
-    if ($errors) {
-        echo '<div class="errors" role="alert" id="form-errors" tabindex="-1"><strong>Please check these fields:</strong><ul>';
-        foreach ($errors as $k => $msg) echo '<li><a href="#f-' . esc_attr($k) . '">' . esc_html($msg) . '</a></li>';
-        echo '</ul></div>';
-    }
-    $has_file = false; foreach ($form['fields'] as $f) if ($f['type'] === 'file') $has_file = true;
-    echo '<form name="' . esc_attr($form['key']) . '" method="POST" action="' . esc_url(admin_url('admin-post.php')) . '"' . ($has_file ? ' enctype="multipart/form-data"' : '') . ' novalidate>';
-    echo '<input type="hidden" name="action" value="aauw_online_form"><input type="hidden" name="form_key" value="' . esc_attr($form['key']) . '">';
-    echo '<input type="hidden" name="page_url" value="' . esc_url(remove_query_arg(array('sent', 'retry'), set_url_scheme('http' . (is_ssl() ? 's' : '') . '://' . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI']))) . '">';
-    $t = time(); echo '<input type="hidden" name="t" value="' . $t . '"><input type="hidden" name="h" value="' . esc_attr(wp_hash($t . $form['key'])) . '">';
-    echo '<p class="honeypot"><label>Leave this field empty <input name="company" tabindex="-1" autocomplete="off"></label></p>';
-    $fields = $form['fields']; $n = count($fields); $open_row = null;
-    for ($i = 0; $i < $n; $i++) {
-        $f = $fields[$i]; $row = isset($f['row']) ? $f['row'] : null;
-        if ($open_row !== null && $row !== $open_row) { echo '</div>'; $open_row = null; }
-        if ($row !== null && $open_row === null) {
-            $count = 0; for ($j = $i; $j < $n && isset($fields[$j]['row']) && $fields[$j]['row'] === $row; $j++) $count++;
-            $cols = !empty($f['rowcols']) ? $f['rowcols'] : ($count === 3 ? '1fr 1fr 1fr' : '1fr 1fr');
-            echo '<div class="field field--row" style="grid-template-columns:' . esc_attr($cols) . '">'; $open_row = $row;
-        }
-        aauw_oform_field($f, $prefill, $errors, $open_row !== null);
-    }
-    if ($open_row !== null) echo '</div>';
-    echo '<p class="hint"><span class="req">*</span> Required</p>';
-    echo '<button class="btn btn--red btn--lg" type="submit">' . esc_html($form['submit']) . '</button>';
-    echo '</form></div>';
-    return ob_get_clean();
+/** The printable version offered beside a form, if any ("Prefer paper?"). Editors can change these two links in Site Settings later if needed. */
+function aauw_oform_paper($key) {
+    if ($key === 'membership') return array('https://drive.google.com/file/d/1i-iLoqGVqGLP07IbJmOH3k7Ca8hMn2j3/view', 'Prefer paper? Print the 2026–27 application');
+    if ($key === 'community') { $u = aauw_oform_media_url('Community-Membership-in-Branch-PDF.pdf'); return $u ? array($u, 'Prefer paper? Print the form') : null; }
+    return null;
 }
-
-function aauw_oform_field($f, $prefill, $errors, $in_row) {
-    $k = $f['key']; $type = $f['type']; $id = 'f-' . $k; $req = !empty($f['req']);
-    $val = isset($prefill[$k]) ? $prefill[$k] : (isset($f['value']) ? $f['value'] : '');
-    $invalid = isset($errors[$k]);
-    $label = esc_html($f['label'] ?? '') . ($req && $type !== 'check' ? ' <span class="req" aria-hidden="true">*</span>' : '');
-    $aria = $invalid ? ' aria-invalid="true"' : '';
-    $help = !empty($f['help']) ? '<p class="hint" id="' . $id . '-help">' . esc_html($f['help']) . '</p>' : '';
-    $describe = !empty($f['help']) ? ' aria-describedby="' . $id . '-help"' : '';
-    switch ($type) {
-        case 'section':
-            echo '<div class="oform__section"><h2>' . esc_html($f['label']) . '</h2>' . (!empty($f['text']) ? '<p>' . esc_html($f['text']) . '</p>' : '') . '</div>'; return;
-        case 'note':
-            echo wp_kses_post($f['text']); return;
-        case 'textarea':
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '"><label for="' . $id . '">' . $label . '</label>' . $help . '<textarea id="' . $id . '" name="' . esc_attr($k) . '" rows="' . (int) ($f['rows'] ?? 4) . '"' . ($req ? ' required' : '') . $aria . $describe . (!empty($f['ac']) ? ' autocomplete="' . esc_attr($f['ac']) . '"' : '') . ' style="min-height:0">' . esc_textarea(is_string($val) ? $val : '') . '</textarea></div>'; return;
-        case 'select':
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '"><label for="' . $id . '">' . $label . '</label>' . $help . '<select id="' . $id . '" name="' . esc_attr($k) . '"' . ($req ? ' required' : '') . $aria . $describe . '><option value="">Choose one</option>';
-            foreach ($f['opts'] as $o) echo '<option' . selected($val, $o, false) . '>' . esc_html($o) . '</option>';
-            echo '</select></div>'; return;
-        case 'radio':
-        case 'checks':
-            $vals = (array) $val; $multi = $type === 'checks';
-            echo '<fieldset class="field' . ($invalid ? ' is-invalid' : '') . '" id="' . $id . '"' . $describe . '><legend>' . $label . '</legend>' . $help . '<div class="choices">';
-            foreach ($f['opts'] as $n => $o) {
-                $on = in_array($o, $vals, true);
-                echo '<label><input type="' . ($multi ? 'checkbox' : 'radio') . '" name="' . esc_attr($k) . ($multi ? '[]' : '') . '" value="' . esc_attr($o) . '"' . ($on ? ' checked' : '') . ($req && !$multi ? ' required' : '') . '> <span>' . esc_html($o) . '</span></label>';
-            }
-            echo '</div></fieldset>'; return;
-        case 'check':
-            echo '<div class="consent field' . ($invalid ? ' is-invalid' : '') . '"><label class="check" for="' . $id . '"><input type="checkbox" id="' . $id . '" name="' . esc_attr($k) . '" value="Yes"' . ($val === 'Yes' ? ' checked' : '') . ($req ? ' required' : '') . $aria . '> ' . esc_html($f['label']) . ($req ? ' <span class="req" aria-hidden="true">*</span>' : '') . '</label></div>'; return;
-        case 'file':
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '"><label for="' . $id . '">' . $label . '</label>' . $help . '<input type="file" id="' . $id . '" name="' . esc_attr($k) . '[]" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,image/*,application/pdf"' . ($req ? ' required' : '') . $aria . $describe . '>';
-            if (!empty($prefill[$k])) echo '<p class="hint">Please attach your files again.</p>';
-            echo '</div>'; return;
-        case 'table':
-            $rows = isset($f['rowlabels']) ? count($f['rowlabels']) : (int) $f['rows'];
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '" id="' . $id . '"><span class="label-like" style="display:block;font-weight:600;color:var(--navy);margin-bottom:.35rem">' . $label . '</span>' . $help . '<div class="table-wrap"><table class="otable" data-total="' . esc_attr($f['total'] ?? '') . '"><thead><tr>';
-            if (isset($f['rowlabels'])) echo '<th scope="col">Item</th>';
-            foreach ($f['cols'] as $c) echo '<th scope="col">' . esc_html($c[1]) . '</th>';
-            echo '</tr></thead><tbody>';
-            for ($r = 0; $r < $rows; $r++) {
-                echo '<tr>';
-                if (isset($f['rowlabels'])) echo '<td>' . esc_html($f['rowlabels'][$r]) . '</td>';
-                foreach ($f['cols'] as $c) {
-                    $v = isset($val[$r][$c[0]]) ? $val[$r][$c[0]] : '';
-                    $name = esc_attr($k) . '[' . $r . '][' . esc_attr($c[0]) . ']';
-                    $lab = (isset($f['rowlabels']) ? $f['rowlabels'][$r] : 'Row ' . ($r + 1)) . ': ' . $c[1];
-                    if ($c[2] === 'money') echo '<td><span class="money"><input type="number" step="0.01" min="0" inputmode="decimal" name="' . $name . '" value="' . esc_attr($v) . '" aria-label="' . esc_attr($lab) . '" data-sum="' . esc_attr($c[0]) . '"></span></td>';
-                    elseif ($c[2] === 'date') echo '<td><input type="date" name="' . $name . '" value="' . esc_attr($v) . '" aria-label="' . esc_attr($lab) . '"></td>';
-                    else echo '<td><input type="text" name="' . $name . '" value="' . esc_attr($v) . '" aria-label="' . esc_attr($lab) . '"></td>';
-                }
-                echo '</tr>';
-            }
-            echo '</tbody>';
-            if (!empty($f['total'])) echo '<tfoot><tr><td colspan="' . (count($f['cols']) + (isset($f['rowlabels']) ? 1 : 0) - 1) . '" class="total">Total</td><td class="total" data-total-out>$0.00</td></tr></tfoot>';
-            echo '</table></div></div>'; return;
-        case 'money':
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '"><label for="' . $id . '">' . $label . '</label>' . $help . '<span class="money"><input type="number" step="0.01" min="0" inputmode="decimal" id="' . $id . '" name="' . esc_attr($k) . '" value="' . esc_attr($val) . '"' . ($req ? ' required' : '') . $aria . $describe . '></span></div>'; return;
-        default: // text, email, tel, date, number
-            $t = in_array($type, array('email', 'tel', 'date', 'number'), true) ? $type : 'text';
-            echo '<div class="field' . ($invalid ? ' is-invalid' : '') . '"><label for="' . $id . '">' . $label . '</label>' . $help . '<input type="' . $t . '" id="' . $id . '" name="' . esc_attr($k) . '" value="' . esc_attr(is_string($val) ? $val : '') . '"' . ($req ? ' required' : '') . $aria . $describe . (!empty($f['ac']) ? ' autocomplete="' . esc_attr($f['ac']) . '"' : '') . '></div>';
-    }
+function aauw_oform_media_url($filename) {
+    global $wpdb;
+    $id = $wpdb->get_var($wpdb->prepare("SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key='_wp_attached_file' AND meta_value LIKE %s ORDER BY post_id DESC LIMIT 1", '%' . $wpdb->esc_like($filename)));
+    return $id ? wp_get_attachment_url($id) : '';
 }
-
-/* ---------- Receiving a submission ---------- */
-add_action('admin_post_nopriv_aauw_online_form', 'aauw_oform_handle');
-add_action('admin_post_aauw_online_form', 'aauw_oform_handle');
-function aauw_oform_handle() {
-    $form = aauw_online_form(isset($_POST['form_key']) ? sanitize_key($_POST['form_key']) : '');
-    if (!$form) { wp_safe_redirect(home_url('/')); exit; }
-    $back = isset($_POST['page_url']) ? esc_url_raw(wp_unslash($_POST['page_url'])) : home_url('/');
-    if (strpos($back, home_url('/')) !== 0) $back = home_url('/');
-    $bounce = function () use ($back) { wp_safe_redirect($back); exit; };
-    // Spam checks: the hidden field must be empty, the form must have been open a few seconds, and no more than a few sends an hour from one address.
-    if (!empty($_POST['company'])) $bounce();
-    $t = isset($_POST['t']) ? (int) $_POST['t'] : 0; $h = isset($_POST['h']) ? (string) $_POST['h'] : '';
-    if (!$t || !hash_equals(wp_hash($t . $form['key']), $h) || time() - $t < 4 || time() - $t > 12 * HOUR_IN_SECONDS) $bounce();
-    if (!aauw_form_rate_ok('oform_' . $form['key'], 5)) $bounce();
-
-    list($data, $errors, $files) = aauw_oform_collect($form);
-    if ($errors) {
-        foreach ($files as $tmp) if (!empty($tmp['path']) && file_exists($tmp['path'])) @unlink($tmp['path']);
-        $token = wp_generate_password(12, false, false);
-        set_transient('aauw_oform_' . $token, array('form' => $form['key'], 'data' => $data, 'errors' => $errors), 15 * MINUTE_IN_SECONDS);
-        wp_safe_redirect(add_query_arg('retry', $token, $back) . '#form-errors'); exit;
-    }
-    $entry_id = aauw_oform_store($form, $data, $files);
-    aauw_oform_notify($form, $entry_id, $data, $files);
-    wp_safe_redirect(add_query_arg('sent', '1', $back) . '#form-done'); exit;
-}
-
-/** Reads and checks every field. Returns array(data, errors, files). */
-function aauw_oform_collect($form) {
-    $data = array(); $errors = array(); $files = array();
-    $get = function ($k) { return isset($_POST[$k]) ? wp_unslash($_POST[$k]) : null; };
-    foreach ($form['fields'] as $f) {
-        $k = $f['key']; $type = $f['type']; $req = !empty($f['req']); $raw = $get($k);
-        if (in_array($type, array('section', 'note'), true)) continue;
-        if ($type === 'checks') {
-            $vals = array(); foreach ((array) $raw as $v) { $v = sanitize_text_field($v); if (in_array($v, $f['opts'], true)) $vals[] = $v; }
-            $data[$k] = $vals; if ($req && !$vals) $errors[$k] = $f['label'] . ': please choose at least one.'; continue;
-        }
-        if ($type === 'radio' || $type === 'select') {
-            $v = sanitize_text_field((string) $raw); if ($v !== '' && !in_array($v, $f['opts'], true)) $v = '';
-            $data[$k] = $v; if ($req && $v === '') $errors[$k] = $f['label'] . ': please choose one.'; continue;
-        }
-        if ($type === 'check') { $data[$k] = $raw === 'Yes' ? 'Yes' : ''; if ($req && $data[$k] !== 'Yes') $errors[$k] = 'Please tick the box to confirm.'; continue; }
-        if ($type === 'table') {
-            $rows = array(); $any = false; $total = 0;
-            $count = isset($f['rowlabels']) ? count($f['rowlabels']) : (int) $f['rows'];
-            for ($r = 0; $r < $count; $r++) {
-                $row = array(); foreach ($f['cols'] as $c) {
-                    $v = isset($raw[$r][$c[0]]) ? sanitize_text_field((string) $raw[$r][$c[0]]) : '';
-                    if ($c[2] === 'money') { $v = $v === '' ? '' : number_format((float) str_replace(',', '', $v), 2, '.', ''); if ($v !== '' && !empty($f['total']) && $f['total'] === $c[0]) $total += (float) $v; }
-                    if ($c[2] === 'date' && $v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) $v = '';
-                    if ($v !== '') $any = true; $row[$c[0]] = $v;
-                }
-                $rows[] = $row;
-            }
-            $data[$k] = $rows; if (!empty($f['total'])) $data[$k . '_total'] = number_format($total, 2, '.', '');
-            if ($req && !$any) $errors[$k] = $f['label'] . ': please fill in at least one line.'; continue;
-        }
-        if ($type === 'file') {
-            $list = array(); $up = isset($_FILES[$k]) ? $_FILES[$k] : null;
-            if ($up && is_array($up['name'])) {
-                foreach ($up['name'] as $i => $name) {
-                    if ($up['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
-                    if ($up['error'][$i] !== UPLOAD_ERR_OK) { $errors[$k] = 'A file could not be uploaded. Please try again (8 MB each at most).'; continue; }
-                    if ($up['size'][$i] > 8 * 1024 * 1024) { $errors[$k] = 'Each file must be 8 MB or smaller.'; continue; }
-                    $check = wp_check_filetype_and_ext($up['tmp_name'][$i], $name, array('pdf' => 'application/pdf', 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'heic' => 'image/heic'));
-                    if (empty($check['ext'])) { $errors[$k] = 'Receipts must be PDF or image files (JPG, PNG, GIF, WebP, HEIC).'; continue; }
-                    if (count($list) >= 6) break;
-                    $dest = aauw_oform_private_path($check['ext']);
-                    if (!$dest || !@move_uploaded_file($up['tmp_name'][$i], $dest['path'])) { $errors[$k] = 'A file could not be saved. Please try again.'; continue; }
-                    $list[] = array('name' => sanitize_file_name($name), 'path' => $dest['path'], 'rel' => $dest['rel'], 'type' => $check['type']);
-                }
-            }
-            $files = array_merge($files, $list); $data[$k] = array_map(function ($x) { return $x['name']; }, $list);
-            if ($req && !$list && !isset($errors[$k])) $errors[$k] = $f['label'] . ': please attach at least one file.'; continue;
-        }
-        // single values
-        $v = is_string($raw) ? trim($raw) : '';
-        if ($type === 'textarea') $v = sanitize_textarea_field($v); else $v = sanitize_text_field($v);
-        if ($type === 'email') { $v = sanitize_email($v); if ($v !== '' && !is_email($v)) { $errors[$k] = 'Please enter a valid email address.'; } }
-        if ($type === 'date' && $v !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) { $errors[$k] = $f['label'] . ': please pick a date.'; $v = ''; }
-        if ($type === 'money' && $v !== '') { $n = (float) str_replace(array(',', '$'), '', $v); if ($n < 0) $n = 0; $v = number_format($n, 2, '.', ''); }
-        if (mb_strlen($v) > 4000) $v = mb_substr($v, 0, 4000);
-        $data[$k] = $v;
-        if ($req && $v === '' && !isset($errors[$k])) $errors[$k] = $f['label'] . ' is required.';
-    }
-    return array($data, $errors, $files);
-}
-
-/** A private folder under uploads that the web server refuses to serve; files are reached only through the dashboard. */
-function aauw_oform_private_dir() {
-    $u = wp_upload_dir();
-    $dir = trailingslashit($u['basedir']) . 'aauw-forms';
-    if (!is_dir($dir)) wp_mkdir_p($dir);
-    if (!file_exists($dir . '/.htaccess')) file_put_contents($dir . '/.htaccess', "# Private: form attachments are opened from the dashboard only.\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nOrder deny,allow\nDeny from all\n</IfModule>\n");
-    if (!file_exists($dir . '/index.html')) file_put_contents($dir . '/index.html', '');
-    return $dir;
-}
-function aauw_oform_private_path($ext) {
-    $dir = aauw_oform_private_dir(); $sub = gmdate('Y/m');
-    if (!is_dir($dir . '/' . $sub)) wp_mkdir_p($dir . '/' . $sub);
-    $name = gmdate('Ymd-His') . '-' . wp_generate_password(10, false, false) . '.' . $ext;
-    return array('path' => $dir . '/' . $sub . '/' . $name, 'rel' => $sub . '/' . $name);
-}
-function aauw_oform_file_path($rel) { return aauw_oform_private_dir() . '/' . ltrim(str_replace('..', '', $rel), '/'); }
-
-/** The person's name and email, whichever fields the form uses. */
-function aauw_oform_who($form, $data) {
-    $name = trim(($data['first_name'] ?? '') . ' ' . ($data['last_name'] ?? ''));
-    if ($name === '' && !empty($data['name'])) $name = $data['name'];
-    return array($name !== '' ? $name : 'Unknown', $data['email'] ?? '');
-}
-
-function aauw_oform_store($form, $data, $files) {
-    list($name, $email) = aauw_oform_who($form, $data);
-    $id = wp_insert_post(wp_slash(array(
-        'post_type' => 'aauw_entry', 'post_status' => 'private', 'post_title' => $form['title'] . ': ' . $name,
-        'post_content' => aauw_oform_text($form, $data, $files),
-    )));
-    if (!$id || is_wp_error($id)) return 0;
-    update_post_meta($id, '_aauw_form', $form['key']);
-    update_post_meta($id, '_aauw_data', wp_slash(wp_json_encode($data, JSON_UNESCAPED_UNICODE)));
-    update_post_meta($id, '_aauw_files', array_map(function ($x) { return array('name' => $x['name'], 'rel' => $x['rel'], 'type' => $x['type']); }, $files));
-    update_post_meta($id, '_aauw_name', $name); update_post_meta($id, '_aauw_email', $email);
-    update_post_meta($id, '_aauw_ip', isset($_SERVER['REMOTE_ADDR']) ? sanitize_text_field($_SERVER['REMOTE_ADDR']) : '');
-    return $id;
-}
-function aauw_entry_data($id) { $j = get_post_meta($id, '_aauw_data', true); $d = json_decode((string) $j, true); return is_array($d) ? $d : array(); }
-function aauw_entry_files($id) { $f = get_post_meta($id, '_aauw_files', true); return is_array($f) ? $f : array(); }
-
-/** Every answer as label => text, in form order. Tables become one line per filled row. */
-function aauw_oform_pairs($form, $data, $files = array()) {
+/** Every answerable field of a form, in order (rows flattened; headings and notes left out). */
+function aauw_oform_inputs($def) {
     $out = array();
-    foreach ($form['fields'] as $f) {
-        $k = $f['key']; $type = $f['type'];
-        if (in_array($type, array('section', 'note'), true)) continue;
-        if ($type === 'checks') { $out[$f['label']] = !empty($data[$k]) ? implode("\n", (array) $data[$k]) : ''; continue; }
-        if ($type === 'check') { $out[$f['label']] = ($data[$k] ?? '') === 'Yes' ? 'Yes' : 'No'; continue; }
-        if ($type === 'file') { $out[$f['label']] = $files ? implode(', ', array_map(function ($x) { return $x['name']; }, $files)) : (!empty($data[$k]) ? implode(', ', (array) $data[$k]) : ''); continue; }
-        if ($type === 'table') {
-            $lines = array();
-            foreach ((array) ($data[$k] ?? array()) as $r => $row) {
-                $cells = array(); $any = false;
-                foreach ($f['cols'] as $c) { $v = $row[$c[0]] ?? ''; if ($v !== '') $any = true; $cells[] = $c[2] === 'money' && $v !== '' ? '$' . $v : $v; }
-                if ($any) $lines[] = (isset($f['rowlabels']) ? $f['rowlabels'][$r] . ': ' : '') . implode(' · ', array_filter($cells, 'strlen'));
-            }
-            $out[$f['label']] = implode("\n", $lines);
-            if (!empty($f['total'])) $out[$f['label'] . ' total'] = '$' . ($data[$k . '_total'] ?? '0.00');
-            continue;
-        }
-        $v = (string) ($data[$k] ?? '');
-        if ($type === 'money' && $v !== '') $v = '$' . $v;
-        if ($type === 'date' && $v !== '') $v = date_i18n('F j, Y', strtotime($v . ' 12:00:00'));
-        $out[$f['label']] = $v;
+    foreach ($def['fields'] as $f) {
+        if (isset($f[0]) && $f[0] === 'row') { foreach ($f[2] as $g) $out[] = $g; }
+        elseif (isset($f['type'])) $out[] = $f;
     }
     return $out;
 }
-/** Spreadsheet columns: every answer in its own column; tables get one column per cell. */
-function aauw_oform_columns($form) {
-    $cols = array(array('Submitted', '_submitted'), array('Entry', '_id'));
-    foreach ($form['fields'] as $f) {
-        $k = $f['key']; $type = $f['type'];
-        if (in_array($type, array('section', 'note'), true)) continue;
-        if ($type === 'table') {
-            $count = isset($f['rowlabels']) ? count($f['rowlabels']) : (int) $f['rows'];
-            for ($r = 0; $r < $count; $r++) foreach ($f['cols'] as $c) $cols[] = array((isset($f['rowlabels']) ? $f['rowlabels'][$r] : $f['label'] . ' ' . ($r + 1)) . ': ' . $c[1], $k . '|' . $r . '|' . $c[0]);
-            if (!empty($f['total'])) $cols[] = array($f['label'] . ' total', $k . '_total');
-            continue;
-        }
-        $cols[] = array($f['label'], $k);
+function aauw_oform_token($key, $t) { return substr(hash_hmac('sha256', $key . '|' . $t, wp_salt('nonce')), 0, 32); }
+function aauw_oform_file_types() { return array('pdf' => 'application/pdf', 'jpg|jpeg' => 'image/jpeg', 'png' => 'image/png', 'gif' => 'image/gif', 'webp' => 'image/webp', 'heic' => 'image/heic'); }
+
+/* ---------------------------------------------------------------------------------------------
+ * The form on the page
+ * ------------------------------------------------------------------------------------------- */
+function aauw_oform_field_html($f, $old) {
+    $n = $f['name']; $id = 'f-' . $n; $req = !empty($f['req']);
+    $star = $req ? ' <span class="req" aria-hidden="true">*</span>' : '';
+    $val = isset($old[$n]) ? $old[$n] : (isset($f['value']) ? $f['value'] : '');
+    $hint = !empty($f['hint']) ? '<p class="hint" id="' . esc_attr($id) . '-help">' . wp_kses($f['hint'], array('a' => array('href' => array()))) . '</p>' : '';
+    $describe = $hint ? ' aria-describedby="' . esc_attr($id) . '-help"' : '';
+    $auto = !empty($f['auto']) ? ' autocomplete="' . esc_attr($f['auto']) . '"' : '';
+    $r = $req ? ' required' : '';
+    switch ($f['type']) {
+        case 'radio': case 'checkbox':
+            $h = '<fieldset class="field" id="' . esc_attr($id) . '"><legend>' . esc_html($f['label']) . $star . '</legend>' . $hint . '<div class="choices">';
+            foreach ($f['options'] as $o) {
+                $on = $f['type'] === 'radio' ? ((string) $val === $o) : (is_array($val) && in_array($o, $val, true));
+                $h .= '<label><input type="' . $f['type'] . '" name="' . esc_attr($n) . ($f['type'] === 'checkbox' ? '[]' : '') . '" value="' . esc_attr($o) . '"' . ($f['type'] === 'radio' ? $r : '') . ($on ? ' checked' : '') . '> <span>' . esc_html($o) . '</span></label>';
+            }
+            return $h . '</div></fieldset>';
+        case 'consent':
+            return '<div class="consent field"><label class="check" for="' . esc_attr($id) . '"><input type="checkbox" id="' . esc_attr($id) . '" name="' . esc_attr($n) . '" value="Yes" required' . ($val === 'Yes' ? ' checked' : '') . '> ' . esc_html($f['label']) . ' <span class="req" aria-hidden="true">*</span></label></div>';
+        case 'select':
+            $h = '<div class="field"><label for="' . esc_attr($id) . '">' . esc_html($f['label']) . $star . '</label>' . $hint . '<select id="' . esc_attr($id) . '" name="' . esc_attr($n) . '"' . $r . $describe . '><option value="">Choose one</option>';
+            foreach ($f['options'] as $o) $h .= '<option' . ((string) $val === $o ? ' selected' : '') . '>' . esc_html($o) . '</option>';
+            return $h . '</select></div>';
+        case 'textarea':
+            return '<div class="field"><label for="' . esc_attr($id) . '">' . esc_html($f['label']) . $star . '</label>' . $hint . '<textarea id="' . esc_attr($id) . '" name="' . esc_attr($n) . '" rows="' . (int) (isset($f['rows']) ? $f['rows'] : 3) . '" style="min-height:0"' . $r . $auto . $describe . '>' . esc_textarea(is_string($val) ? $val : '') . '</textarea></div>';
+        case 'file':
+            return '<div class="field"><label for="' . esc_attr($id) . '">' . esc_html($f['label']) . $star . '</label>' . $hint . '<input type="file" id="' . esc_attr($id) . '" name="' . esc_attr($n) . '[]" multiple accept=".pdf,.jpg,.jpeg,.png,.gif,.webp,.heic,image/*,application/pdf"' . $r . $describe . '></div>';
+        case 'money':
+            return '<div class="field"><label for="' . esc_attr($id) . '">' . esc_html($f['label']) . $star . '</label>' . $hint . '<span class="money"><input type="number" step="0.01" min="0" inputmode="decimal" id="' . esc_attr($id) . '" name="' . esc_attr($n) . '" value="' . esc_attr(is_string($val) ? $val : '') . '"' . $r . $describe . '></span></div>';
+        case 'table':
+            $fixed = isset($f['fixed']) ? $f['fixed'] : null; $rows = $fixed ? count($fixed) : (int) $f['rows'];
+            $h = '<div class="field" id="' . esc_attr($id) . '"><span class="label-like" style="display:block;font-weight:600;color:var(--navy);margin-bottom:.35rem">' . esc_html($f['label']) . $star . '</span><div class="table-wrap"><table class="otable" data-total="amount"><thead><tr>';
+            if ($fixed) $h .= '<th scope="col">' . esc_html($f['first']) . '</th>';
+            foreach ($f['cols'] as $c) $h .= '<th scope="col">' . esc_html($c[0]) . '</th>';
+            $h .= '</tr></thead><tbody>';
+            for ($i = 0; $i < $rows; $i++) {
+                $h .= '<tr>'; $who = $fixed ? $fixed[$i] : 'Row ' . ($i + 1);
+                if ($fixed) $h .= '<td>' . esc_html($fixed[$i]) . '</td>';
+                foreach ($f['cols'] as $ck => $c) {
+                    $v = (is_array($val) && isset($val[$i][$ck])) ? $val[$i][$ck] : '';
+                    $nm = esc_attr($n . '[' . $i . '][' . $ck . ']'); $al = esc_attr($who . ': ' . $c[0]);
+                    if ($c[1] === 'money') $h .= '<td><span class="money"><input type="number" step="0.01" min="0" inputmode="decimal" name="' . $nm . '" value="' . esc_attr($v) . '" aria-label="' . $al . '" data-sum="amount"></span></td>';
+                    else $h .= '<td><input type="' . ($c[1] === 'date' ? 'date' : 'text') . '" name="' . $nm . '" value="' . esc_attr($v) . '" aria-label="' . $al . '"></td>';
+                }
+                $h .= '</tr>';
+            }
+            $span = count($f['cols']) - 1 + ($fixed ? 1 : 0);
+            return $h . '</tbody><tfoot><tr><td colspan="' . $span . '" class="total">Total</td><td class="total" data-total-out>$0.00</td></tr></tfoot></table></div></div>';
+        default:
+            $type = in_array($f['type'], array('email', 'tel', 'date'), true) ? $f['type'] : 'text';
+            return '<div class="field"><label for="' . esc_attr($id) . '">' . esc_html($f['label']) . $star . '</label>' . $hint . '<input type="' . $type . '" id="' . esc_attr($id) . '" name="' . esc_attr($n) . '" value="' . esc_attr(is_string($val) ? $val : '') . '"' . $r . $auto . $describe . '></div>';
     }
-    return $cols;
-}
-function aauw_oform_cell($data, $ref) {
-    if (strpos($ref, '|') !== false) { list($k, $r, $c) = explode('|', $ref, 3); return isset($data[$k][$r][$c]) ? (string) $data[$k][$r][$c] : ''; }
-    $v = $data[$ref] ?? '';
-    return is_array($v) ? implode('; ', $v) : (string) $v;
 }
 
-function aauw_oform_text($form, $data, $files = array()) {
-    $lines = array();
-    foreach (aauw_oform_pairs($form, $data, $files) as $label => $v) $lines[] = $label . ': ' . str_replace("\n", "\n    ", $v);
-    return implode("\n", $lines);
-}
-function aauw_oform_html($form, $data, $files, $heading, $lead = '') {
-    $h = '<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2933;max-width:720px">';
-    $h .= '<h2 style="color:#0B2346;margin:0 0 6px;font-size:20px">' . esc_html($heading) . '</h2>';
-    if ($lead) $h .= '<div style="margin:0 0 14px">' . wp_kses_post($lead) . '</div>';
-    $h .= '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;font-size:14px">';
-    $i = 0;
-    foreach (aauw_oform_pairs($form, $data, $files) as $label => $v) {
-        $bg = ($i++ % 2) ? '#ffffff' : '#F4F6F9';
-        $h .= '<tr><td style="padding:7px 10px;border-bottom:1px solid #E1E5EB;background:' . $bg . ';color:#0B2346;font-weight:bold;width:38%;vertical-align:top">' . esc_html($label) . '</td><td style="padding:7px 10px;border-bottom:1px solid #E1E5EB;background:' . $bg . ';vertical-align:top">' . ($v === '' ? '<span style="color:#8c8f94">—</span>' : nl2br(esc_html($v))) . '</td></tr>';
+function aauw_oform_shortcode($atts) {
+    $atts = shortcode_atts(array('key' => ''), $atts);
+    $defs = aauw_oform_defs(); $key = $atts['key'];
+    if (!isset($defs[$key])) return '';
+    $def = $defs[$key];
+    $h = '<div class="oform" id="oform-' . esc_attr($key) . '">';
+    if (isset($_GET['sent']) && $_GET['sent'] === $key) {
+        return $h . '<div class="notice--ok" role="status" tabindex="-1" id="form-success"><h2>Thank you. We have your ' . esc_html(lcfirst($def['noun'])) . '.</h2>' . $def['thanks'] . (aauw_opt('forms_copy') !== 'no' ? '<p>A copy of your answers has been emailed to you. If it does not arrive, check your spam folder.</p>' : '') . '</div></div>';
     }
-    $h .= '</table></div>';
+    $state = array('errors' => array(), 'old' => array());
+    if (isset($_GET['fe'])) { $s = get_transient('aauw_of_' . preg_replace('/[^a-z0-9]/', '', (string) $_GET['fe'])); if (is_array($s) && isset($s['key']) && $s['key'] === $key) $state = $s; }
+    $h .= $def['intro'];
+    $paper = aauw_oform_paper($key);
+    if ($paper) $h .= '<p class="oform__paper"><a href="' . esc_url($paper[0]) . '" rel="noopener">' . esc_html($paper[1]) . '</a>.</p>';
+    $can_print = !empty($def['print']);
+    if ($can_print) $h .= '<p class="oform__paper">Handing it in on paper? Fill in the form, then choose <strong>Print this form</strong> at the bottom of the page.</p>';
+    if ($state['errors']) {
+        $h .= '<div class="errors" role="alert" tabindex="-1" id="form-errors"><strong>Please check the following and send the form again.</strong><ul>';
+        foreach ($state['errors'] as $e) $h .= '<li>' . esc_html($e) . '</li>';
+        $h .= '</ul></div>';
+    }
+    $t = time(); $has_file = false;
+    foreach (aauw_oform_inputs($def) as $f) if ($f['type'] === 'file') $has_file = true;
+    $h .= '<form name="' . esc_attr($key) . '" method="POST" action="' . esc_url(admin_url('admin-post.php')) . '"' . ($has_file ? ' enctype="multipart/form-data"' : '') . '>';
+    $h .= '<input type="hidden" name="action" value="aauw_online_form"><input type="hidden" name="form_key" value="' . esc_attr($key) . '"><input type="hidden" name="page_id" value="' . (int) get_the_ID() . '"><input type="hidden" name="t" value="' . $t . '"><input type="hidden" name="h" value="' . esc_attr(aauw_oform_token($key, $t)) . '">';
+    $h .= '<p class="honeypot"><label>Leave this field empty <input name="company" tabindex="-1" autocomplete="off"></label></p>';
+    foreach ($def['fields'] as $f) {
+        if (isset($f[0]) && $f[0] === 'section') $h .= '<div class="oform__section"><h2>' . esc_html($f[1]) . '</h2>' . ($f[2] !== '' ? '<p>' . esc_html($f[2]) . '</p>' : '') . '</div>';
+        elseif (isset($f[0]) && $f[0] === 'note') $h .= '<p class="hint">' . esc_html($f[1]) . '</p>';
+        elseif (isset($f[0]) && $f[0] === 'row') { $h .= '<div class="field field--row" style="--cols:' . esc_attr($f[1]) . '">'; foreach ($f[2] as $g) $h .= aauw_oform_field_html($g, $state['old']); $h .= '</div>'; }
+        else $h .= aauw_oform_field_html($f, $state['old']);
+    }
+    $h .= '<p class="hint"><span class="req">*</span> Required</p>';
+    if ($can_print) {
+        $to = isset($def['to_label']) ? $def['to_label'] : '';
+        $h .= '<div class="oform__actions"><button class="btn btn--red btn--lg" type="submit">' . esc_html($def['button']) . '</button>'
+            . '<button class="btn btn--outline btn--lg" type="button" data-oform-print data-title="' . esc_attr($def['title']) . '" data-to="' . esc_attr($to) . '" data-first="' . esc_attr(isset($def['first_group']) ? $def['first_group'] : '') . '">Print this form</button></div>'
+            . '<p class="hint oform__printhint"><strong>Print this form</strong> prints what you have typed as a plain paper form, with a line for your signature. Staple your receipts to it and give it to the ' . esc_html($to ? $to : 'officer who handles it') . '. A printed form does not also need to be sent online.</p></form></div>';
+        $h .= aauw_oform_print_script($key);
+    } else {
+        $h .= '<button class="btn btn--red btn--lg" type="submit">' . esc_html($def['button']) . '</button></form></div>';
+    }
+    // Running total for the cost tables; and bring a returned error message into view.
+    $h .= "<script>(function(){document.querySelectorAll('.oform .otable[data-total]').forEach(function(t){var out=t.querySelector('[data-total-out]');if(!out)return;function sum(){var s=0;t.querySelectorAll('input[data-sum=\"'+t.getAttribute('data-total')+'\"]').forEach(function(i){var v=parseFloat(i.value);if(!isNaN(v))s+=v;});out.textContent='$'+s.toFixed(2).replace(/\\B(?=(\\d{3})+(?!\\d))/g,',');}t.addEventListener('input',sum);sum();});var e=document.getElementById('form-errors');if(e){e.focus();e.scrollIntoView({block:'center'});}})();</script>";
+    return $h;
+}
+add_shortcode('aauw_online_form', 'aauw_oform_shortcode');
+
+/** "Print this form": builds a plain sheet from what has been typed (blank lines where nothing was typed, so it can also be
+ *  finished by hand) and prints only that sheet. Nothing is sent or saved by printing. */
+function aauw_oform_print_script($key) {
+    $js = <<<'JS'
+(function(){
+  var box=document.getElementById('oform-KEY'); if(!box) return;
+  var form=box.querySelector('form'), btn=box.querySelector('[data-oform-print]'); if(!form||!btn) return;
+  var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function day(v){var m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||'');return m?MONTHS[+m[2]-1]+' '+(+m[3])+', '+m[1]:(v||'');}
+  function money(v){var n=parseFloat(v);return isNaN(n)?'':'$'+n.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}
+  function label(el){if(!el)return '';var c=el.cloneNode(true);c.querySelectorAll('.req,input').forEach(function(x){x.remove();});return c.textContent.replace(/\s+/g,' ').replace(/\s*\(optional\)\s*$/i,'').replace(/:\s*$/,'').trim();}
+  function val(i){if(i.tagName==='SELECT')return i.value?i.options[i.selectedIndex].text:'';if(i.type==='date')return day(i.value);if(i.type==='number'&&i.closest('.money'))return money(i.value);return i.value.trim();}
+  function pair(k,v,wide){return '<div class="oprint__pair'+(wide?' oprint__pair--wide':'')+'"><span class="oprint__k">'+esc(k)+'</span><span class="oprint__v">'+(v?esc(v):'&nbsp;')+'</span></div>';}
+  function table(el,t){
+    var h='<div class="oprint__pair oprint__pair--wide"><span class="oprint__k">'+esc(label(el.querySelector('.label-like')))+'</span><table class="oprint__table"><thead><tr>';
+    t.querySelectorAll('thead th').forEach(function(th){h+='<th>'+esc(th.textContent)+'</th>';});
+    h+='</tr></thead><tbody>';
+    t.querySelectorAll('tbody tr').forEach(function(tr){h+='<tr>';tr.querySelectorAll('td').forEach(function(td){var i=td.querySelector('input');h+='<td'+(i&&i.type==='number'?' class="num"':'')+'>'+(i?esc(val(i)):esc(td.textContent))+'&nbsp;</td>';});h+='</tr>';});
+    var out=t.querySelector('[data-total-out]'),cols=t.querySelectorAll('thead th').length;
+    h+='</tbody><tfoot><tr><td colspan="'+(cols-1)+'" class="tot">Total</td><td class="num tot">'+esc(out?out.textContent:'')+'</td></tr></tfoot></table></div>';
+    return h;
+  }
+  function field(el){
+    if(el.classList.contains('consent')){var c=el.querySelector('input');return '<p class="oprint__check"><span class="oprint__box">'+(c&&c.checked?'&#10003;':'')+'</span><span>'+esc(label(el.querySelector('label')))+'</span></p>';}
+    var t=el.querySelector('table.otable');if(t)return table(el,t);
+    if(el.tagName==='FIELDSET'){var h='<div class="oprint__pair oprint__pair--wide"><span class="oprint__k">'+esc(label(el.querySelector('legend')))+'</span>';el.querySelectorAll('.choices label').forEach(function(l){var i=l.querySelector('input');h+='<p class="oprint__check"><span class="oprint__box">'+(i&&i.checked?'&#10003;':'')+'</span><span>'+esc(label(l))+'</span></p>';});return h+'</div>';}
+    if(el.querySelector('input[type=file]'))return '<p class="oprint__note"><strong>Receipts:</strong> staple every receipt to this form. Number of receipts attached: ______</p>';
+    var i=el.querySelector('input,select,textarea');if(!i)return '';
+    if(i.name==='signature')return '<div class="oprint__sign"><div><span class="oprint__v">&nbsp;</span><span class="oprint__k">Signature</span></div><div><span class="oprint__v">'+(i.value.trim()?esc(i.value.trim()):'&nbsp;')+'</span><span class="oprint__k">Printed name</span></div><div><span class="oprint__v">&nbsp;</span><span class="oprint__k">Date</span></div></div>';
+    return pair(label(el.querySelector('label')),val(i),i.tagName==='TEXTAREA');
+  }
+  function build(){
+    var old=document.querySelector('body > .oprint');if(old)old.remove();
+    var now=new Date(),h='<div class="oprint__head"><p class="oprint__org">AAUW Ann Arbor (MI) Branch</p><h1>'+esc(btn.getAttribute('data-title'))+'</h1><p class="oprint__to">'+(btn.getAttribute('data-to')?'To the '+esc(btn.getAttribute('data-to'))+' &middot; ':'')+'Printed '+MONTHS[now.getMonth()]+' '+now.getDate()+', '+now.getFullYear()+'</p></div>';
+    if(btn.getAttribute('data-first'))h+='<h2>'+esc(btn.getAttribute('data-first'))+'</h2>';
+    Array.prototype.forEach.call(form.children,function(el){
+      if(el.classList.contains('oform__section')){var t=el.querySelector('h2');h+='<h2>'+esc(t?t.textContent:'')+'</h2>';}
+      else if(el.classList.contains('field--row')){h+='<div class="oprint__row">';Array.prototype.forEach.call(el.children,function(c){h+=field(c);});h+='</div>';}
+      else if(el.classList.contains('field')||el.classList.contains('consent'))h+=field(el);
+    });
+    var d=document.createElement('div');d.className='oprint';d.innerHTML=h;document.body.appendChild(d);document.body.classList.add('oform-printing');
+  }
+  btn.addEventListener('click',function(){build();window.print();});
+  window.addEventListener('beforeprint',build);
+})();
+JS;
+    return '<script>' . str_replace('oform-KEY', 'oform-' . preg_replace('/[^a-z0-9_-]/', '', $key), $js) . '</script>';
+}
+
+/* Search engines are asked to skip the two members' forms, and every thank-you page. */
+add_filter('wp_robots', function ($robots) {
+    if (isset($_GET['sent']) || isset($_GET['fe'])) { $robots['noindex'] = true; return $robots; }
+    if (is_singular('page')) {
+        $c = (string) get_post_field('post_content', get_queried_object_id());
+        if (preg_match('/\[aauw_online_form key="(reimbursement|travel)"/', $c)) $robots['noindex'] = true;
+    }
+    return $robots;
+});
+
+/* ---------------------------------------------------------------------------------------------
+ * Receiving a form
+ * ------------------------------------------------------------------------------------------- */
+add_action('admin_post_nopriv_aauw_online_form', 'aauw_oform_handle');
+add_action('admin_post_aauw_online_form', 'aauw_oform_handle');
+function aauw_oform_handle() {
+    $defs = aauw_oform_defs();
+    $key = isset($_POST['form_key']) ? sanitize_key(wp_unslash($_POST['form_key'])) : '';
+    $pid = isset($_POST['page_id']) ? (int) $_POST['page_id'] : 0;
+    $page = ($pid && get_post_type($pid) === 'page' && get_post_status($pid) === 'publish' && has_shortcode((string) get_post_field('post_content', $pid), 'aauw_online_form')) ? get_permalink($pid) : '';
+    if (!isset($defs[$key]) || !$page) { wp_safe_redirect(wp_get_referer() ? add_query_arg('toolarge', '1', remove_query_arg(array('sent', 'fe'), wp_get_referer())) : home_url('/')); exit; }
+    $def = $defs[$key];
+    $raw = function ($k) { return isset($_POST[$k]) ? wp_unslash($_POST[$k]) : ''; };
+    $done = add_query_arg('sent', $key, $page) . '#oform-' . $key;
+
+    // Robots: the hidden field must be empty, the form must have been open for a few seconds, and only a few forms an hour from one address.
+    $t = (int) $raw('t'); $age = time() - $t;
+    if ($raw('company') !== '') { wp_safe_redirect($done); exit; }
+    if (!hash_equals(aauw_oform_token($key, $t), (string) $raw('h')) || $age < 4 || $age > 2 * DAY_IN_SECONDS) { aauw_oform_back($page, $key, array('The form was open too long, or was sent too quickly. Please send it again.'), array()); }
+    $ip_key = 'aauw_oform_' . md5(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : 'x');
+    $count = (int) get_transient($ip_key);
+    if ($count >= (int) apply_filters('aauw_oform_hourly_limit', 8)) { aauw_oform_back($page, $key, array('Several forms have just been sent from this connection. Please wait an hour and try again, or call ' . aauw_opt('phone') . '.'), array()); }
+
+    $data = array(); $errors = array(); $files_field = null;
+    foreach (aauw_oform_inputs($def) as $f) {
+        $n = $f['name']; $v = $raw($n); $label = rtrim(preg_replace('/\s*\(optional\)$/', '', $f['label']), '?:');
+        switch ($f['type']) {
+            case 'email': $v = is_string($v) ? sanitize_email(trim($v)) : ''; if ($v !== '' && !is_email($v)) { $errors[] = 'Please check the email address.'; } break;
+            case 'radio': case 'select': $v = (is_string($v) && in_array($v, $f['options'], true)) ? $v : ''; break;
+            case 'checkbox': $v = is_array($v) ? array_values(array_intersect($f['options'], array_map('strval', $v))) : array(); break;
+            case 'consent': $v = $v === 'Yes' ? 'Yes' : ''; break;
+            case 'textarea': $v = is_string($v) ? sanitize_textarea_field($v) : ''; break;
+            case 'money': $v = (is_string($v) && is_numeric($v) && (float) $v >= 0) ? number_format((float) $v, 2, '.', '') : ''; break;
+            case 'date': $v = (is_string($v) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) ? $v : ''; break;
+            case 'table':
+                $rows = array(); $n_rows = isset($f['fixed']) ? count($f['fixed']) : (int) $f['rows'];
+                for ($i = 0; $i < $n_rows; $i++) {
+                    $row = array(); $any = false;
+                    foreach ($f['cols'] as $ck => $c) {
+                        $x = (is_array($v) && isset($v[$i][$ck]) && is_string($v[$i][$ck])) ? trim($v[$i][$ck]) : '';
+                        if ($c[1] === 'money') $x = (is_numeric($x) && (float) $x >= 0) ? number_format((float) $x, 2, '.', '') : '';
+                        elseif ($c[1] === 'date') $x = preg_match('/^\d{4}-\d{2}-\d{2}$/', $x) ? $x : '';
+                        else $x = sanitize_text_field($x);
+                        if ($x !== '') $any = true;
+                        $row[$ck] = $x;
+                    }
+                    if (isset($f['fixed'])) $row['_label'] = $f['fixed'][$i];
+                    $rows[$i] = $any ? $row : (isset($f['fixed']) ? $row : null);
+                }
+                $v = $rows;
+                $filled = 0; foreach ($rows as $row) if ($row && isset($row['amount']) && $row['amount'] !== '') $filled++;
+                if (!empty($f['req']) && !$filled) $errors[] = 'Please enter at least one line under ' . $label . ', with its amount.';
+                break;
+            case 'file': $files_field = $f; $v = array(); break;
+            default: $v = is_string($v) ? sanitize_text_field($v) : '';
+        }
+        if (!empty($f['req']) && !in_array($f['type'], array('table', 'file'), true) && ($v === '' || $v === array())) $errors[] = $f['type'] === 'consent' ? 'Please tick the confirmation box above your signature.' : 'Please fill in: ' . $label . '.';
+        $data[$n] = $v;
+    }
+
+    // Receipts
+    $uploads = array();
+    if ($files_field) {
+        $n = $files_field['name']; $max = 6; $limit = 8 * MB_IN_BYTES;
+        if (isset($_FILES[$n]) && is_array($_FILES[$n]['name'])) {
+            foreach ($_FILES[$n]['name'] as $i => $fname) {
+                if ($_FILES[$n]['error'][$i] === UPLOAD_ERR_NO_FILE) continue;
+                if ($_FILES[$n]['error'][$i] !== UPLOAD_ERR_OK) { $errors[] = 'One of the files did not upload. Please attach it again.'; continue; }
+                if ($_FILES[$n]['size'][$i] > $limit) { $errors[] = sanitize_file_name($fname) . ' is larger than 8 MB. Please attach a smaller photo or PDF.'; continue; }
+                $check = wp_check_filetype_and_ext($_FILES[$n]['tmp_name'][$i], $fname, aauw_oform_file_types());
+                if (empty($check['ext']) || empty($check['type'])) { $errors[] = sanitize_file_name($fname) . ' is not a photo or a PDF.'; continue; }
+                $uploads[] = array('tmp' => $_FILES[$n]['tmp_name'][$i], 'name' => sanitize_file_name($fname), 'type' => $check['type']);
+            }
+        }
+        if (count($uploads) > $max) $errors[] = 'Please attach no more than six files.';
+        if (!empty($files_field['req']) && !$uploads) $errors[] = 'Please attach your receipts.';
+    }
+    if ($errors) { $old = $data; aauw_oform_back($page, $key, array_values(array_unique($errors)), $old); }
+    set_transient($ip_key, $count + 1, HOUR_IN_SECONDS);
+
+    $name = trim((isset($data['first_name']) ? $data['first_name'] : '') . ' ' . (isset($data['last_name']) ? $data['last_name'] : ''));
+    $title = $def['noun'] . ': ' . ($name !== '' ? $name : 'no name');
+    $entry = wp_insert_post(array('post_type' => 'aauw_entry', 'post_status' => 'private', 'post_title' => $title));
+    if (!$entry || is_wp_error($entry)) { aauw_oform_back($page, $key, array('Something went wrong saving the form. Please try again, or call ' . aauw_opt('phone') . '.'), $data); }
+
+    $saved = array();
+    if ($uploads) {
+        $dir = aauw_oform_files_dir() . '/' . $entry . '-' . wp_generate_password(10, false);
+        wp_mkdir_p($dir);
+        foreach ($uploads as $i => $u) {
+            $dest = $dir . '/' . wp_unique_filename($dir, $u['name']);
+            if (move_uploaded_file($u['tmp'], $dest)) { @chmod($dest, 0640); $saved[] = array('path' => str_replace(aauw_oform_files_dir() . '/', '', $dest), 'name' => basename($dest), 'type' => $u['type'], 'size' => filesize($dest)); }
+        }
+        if ($files_field) $data[$files_field['name']] = wp_list_pluck($saved, 'name');
+    }
+    update_post_meta($entry, '_aauw_form', $key);
+    update_post_meta($entry, '_aauw_data', $data);
+    update_post_meta($entry, '_aauw_files', $saved);
+    update_post_meta($entry, '_aauw_page', $page);
+    update_post_meta($entry, '_aauw_device', aauw_email_device());
+
+    aauw_oform_send($entry, $key, $def, $data, $saved, $name);
+    wp_safe_redirect($done); exit;
+}
+function aauw_oform_back($page, $key, $errors, $old) {
+    $id = strtolower(wp_generate_password(16, false));
+    set_transient('aauw_of_' . $id, array('key' => $key, 'errors' => $errors, 'old' => $old), 15 * MINUTE_IN_SECONDS);
+    wp_safe_redirect(add_query_arg('fe', $id, $page) . '#oform-' . $key); exit;
+}
+
+/* ---------------------------------------------------------------------------------------------
+ * Showing an entry: on screen, in email, and as a spreadsheet row
+ * ------------------------------------------------------------------------------------------- */
+function aauw_oform_value_text($f, $v) {
+    if ($f['type'] === 'table') {
+        $lines = array(); $total = 0;
+        foreach ((array) $v as $row) {
+            if (!$row) continue;
+            $amount = isset($row['amount']) ? $row['amount'] : '';
+            $bits = array();
+            if (!empty($row['_label'])) $bits[] = $row['_label'];
+            foreach ($row as $ck => $x) if ($ck !== 'amount' && $ck !== '_label' && $x !== '') $bits[] = $x;
+            if ($amount === '' && count($bits) <= (empty($row['_label']) ? 0 : 1)) continue;
+            if ($amount !== '') { $total += (float) $amount; $bits[] = '$' . number_format((float) $amount, 2); }
+            $lines[] = implode(' · ', $bits);
+        }
+        if ($lines) $lines[] = 'Total: $' . number_format($total, 2);
+        return implode("\n", $lines);
+    }
+    if (is_array($v)) return implode("\n", $v);
+    if ($f['type'] === 'money' && $v !== '') return '$' . number_format((float) $v, 2);
+    if ($f['type'] === 'date' && $v !== '') return date_i18n('F j, Y', strtotime($v . ' 12:00:00'));
+    return (string) $v;
+}
+function aauw_oform_label($f) { return rtrim(preg_replace('/\s*\(optional\)$/', '', $f['label']), ':'); }
+/** Label/value pairs for one entry, skipping blanks. */
+function aauw_oform_pairs($def, $data) {
+    $out = array();
+    foreach (aauw_oform_inputs($def) as $f) {
+        $v = isset($data[$f['name']]) ? $data[$f['name']] : '';
+        $text = aauw_oform_value_text($f, $v);
+        if ($text === '') continue;
+        $out[] = array($f['type'] === 'consent' ? 'Confirmed' : (isset($f['csv']) ? $f['csv'] : aauw_oform_label($f)), $f['type'] === 'consent' ? 'Yes: ' . $f['label'] : $text);
+    }
+    return $out;
+}
+function aauw_oform_table_html($pairs) {
+    $h = '<table cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:680px;font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.5;color:#1f2933">';
+    foreach ($pairs as $p) $h .= '<tr><th align="left" valign="top" style="padding:8px 14px 8px 0;border-bottom:1px solid #dde2ea;width:38%;color:#0B2346;font-weight:600">' . esc_html($p[0]) . '</th><td valign="top" style="padding:8px 0;border-bottom:1px solid #dde2ea">' . nl2br(esc_html($p[1])) . '</td></tr>';
+    return $h . '</table>';
+}
+
+/** One spreadsheet for a form: a header row, then one row per entry, oldest first. */
+function aauw_oform_csv($key) {
+    $defs = aauw_oform_defs(); if (!isset($defs[$key])) return '';
+    $inputs = aauw_oform_inputs($defs[$key]);
+    $head = array('Entry', 'Received');
+    foreach ($inputs as $f) $head[] = isset($f['csv']) ? $f['csv'] : aauw_oform_label($f);
+    $rows = array($head);
+    $ids = get_posts(array('post_type' => 'aauw_entry', 'post_status' => 'private', 'numberposts' => -1, 'orderby' => 'date', 'order' => 'ASC', 'fields' => 'ids', 'meta_key' => '_aauw_form', 'meta_value' => $key));
+    foreach ($ids as $id) {
+        $data = (array) get_post_meta($id, '_aauw_data', true);
+        $row = array($id, get_the_date('Y-m-d g:i a', $id));
+        foreach ($inputs as $f) {
+            $text = aauw_oform_value_text($f, isset($data[$f['name']]) ? $data[$f['name']] : '');
+            // A cell that starts with = + - or @ would be run as a formula by Excel; a leading apostrophe keeps it as text.
+            if ($text !== '' && strpbrk($text[0], '=+-@') !== false) $text = "'" . $text;
+            $row[] = str_replace("\n", '; ', $text);
+        }
+        $rows[] = $row;
+    }
+    $fh = fopen('php://temp', 'r+');
+    fwrite($fh, "\xEF\xBB\xBF");
+    foreach ($rows as $r) fputcsv($fh, $r, ',', '"', '\\');
+    rewind($fh); $csv = stream_get_contents($fh); fclose($fh);
+    return $csv;
+}
+function aauw_oform_csv_name($key) { $defs = aauw_oform_defs(); return 'AAUW-Ann-Arbor-' . sanitize_title($defs[$key]['title']) . '-entries.csv'; }
+
+/* ---------------------------------------------------------------------------------------------
+ * Email
+ * ------------------------------------------------------------------------------------------- */
+function aauw_oform_pay_short($v) { return strpos((string) $v, 'mail') !== false ? 'Check by mail' : (strpos((string) $v, 'bring') !== false ? 'Check at a program' : (string) $v); }
+function aauw_oform_total($rows) { $t = 0; foreach ((array) $rows as $r) if ($r && isset($r['amount']) && $r['amount'] !== '') $t += (float) $r['amount']; return '$' . number_format($t, 2); }
+function aauw_oform_dates($a, $b) {
+    if (!$a) return '';
+    $ta = strtotime($a . ' 12:00:00'); $tb = $b ? strtotime($b . ' 12:00:00') : $ta;
+    if ($a === $b || !$b) return date_i18n('M j, Y', $ta);
+    return date_i18n('Y-m', $ta) === date_i18n('Y-m', $tb) ? date_i18n('M j', $ta) . '–' . date_i18n('j, Y', $tb) : date_i18n('M j', $ta) . ' – ' . date_i18n('M j, Y', $tb);
+}
+/** One answer, as HTML for the email. Blank answers are shown as "Not provided" so the form reads complete. */
+function aauw_oform_value_html($f, $v) {
+    $c = aauw_email_colors();
+    if ($f['type'] === 'table') {
+        $rows = array(); $total = 0; $fixed = isset($f['fixed']);
+        foreach ((array) $v as $row) { if (!$row) continue; $amt = isset($row['amount']) ? $row['amount'] : ''; $rest = array_diff_key($row, array('amount' => 1, '_label' => 1)); if ($amt === '' && implode('', $rest) === '') continue; if ($amt !== '') $total += (float) $amt; $rows[] = $row; }
+        if (!$rows) return aauw_email_blank();
+        $td = 'padding:7px 10px;border-bottom:1px solid ' . $c['line'] . ';font-family:' . aauw_email_font() . ';font-size:14px;color:' . $c['ink'];
+        $th = 'padding:7px 10px;background:' . $c['mist'] . ';font-family:' . aauw_email_font() . ';font-size:11px;letter-spacing:1px;text-transform:uppercase;color:' . $c['muted'] . ';text-align:left';
+        $h = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid ' . $c['line'] . ';border-radius:6px"><tr>';
+        if ($fixed) $h .= '<th style="' . $th . '">' . esc_html($f['first']) . '</th>';
+        foreach ($f['cols'] as $col) $h .= '<th style="' . $th . ($col[1] === 'money' ? ';text-align:right' : '') . '">' . esc_html($col[0]) . '</th>';
+        $h .= '</tr>';
+        foreach ($rows as $row) {
+            $h .= '<tr>'; if ($fixed) $h .= '<td style="' . $td . '">' . esc_html($row['_label']) . '</td>';
+            foreach ($f['cols'] as $ck => $col) {
+                $x = isset($row[$ck]) ? $row[$ck] : '';
+                if ($col[1] === 'money') $h .= '<td align="right" style="' . $td . ';text-align:right;white-space:nowrap">' . ($x !== '' ? '$' . number_format((float) $x, 2) : '') . '</td>';
+                elseif ($col[1] === 'date') $h .= '<td style="' . $td . ';white-space:nowrap">' . ($x !== '' ? esc_html(date_i18n('M j, Y', strtotime($x . ' 12:00:00'))) : '') . '</td>';
+                else $h .= '<td style="' . $td . '">' . esc_html($x) . '</td>';
+            }
+            $h .= '</tr>';
+        }
+        $span = count($f['cols']) - 1 + ($fixed ? 1 : 0);
+        return $h . '<tr><td colspan="' . $span . '" align="right" style="padding:9px 10px;font-family:' . aauw_email_font() . ';font-size:14px;font-weight:bold;color:' . $c['navy'] . ';text-align:right">Total</td><td align="right" style="padding:9px 10px;font-family:' . aauw_email_font() . ';font-size:15px;font-weight:bold;color:' . $c['navy'] . ';text-align:right;white-space:nowrap">$' . number_format($total, 2) . '</td></tr></table>';
+    }
+    if ($f['type'] === 'checkbox') {
+        if (!$v) return '<span style="color:#9AA3B0">None selected</span>';
+        $h = ''; foreach ((array) $v as $x) $h .= '<div style="padding:0 0 5px"><span style="color:' . $c['green'] . ';font-weight:bold">&#10003;</span>&nbsp; ' . esc_html($x) . '</div>';
+        return $h;
+    }
+    if ($v === '' || $v === null || $v === array()) return aauw_email_blank();
+    if ($f['type'] === 'email') return '<a href="mailto:' . esc_attr($v) . '" style="color:' . $c['red'] . '">' . esc_html($v) . '</a>';
+    if ($f['type'] === 'tel') return '<a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $v)) . '" style="color:' . $c['red'] . '">' . esc_html($v) . '</a>';
+    return nl2br(esc_html(aauw_oform_value_text($f, $v)));
+}
+/** The answers grouped the way the form is laid out: array of array(heading, rows). Consent and signature are returned separately. */
+function aauw_oform_groups($def, $data) {
+    $groups = array(); $cur = isset($def['first_group']) ? $def['first_group'] : 'Details'; $consent = null; $has_sig = false;
+    $take = function ($f) use (&$groups, &$cur, &$consent, &$has_sig, $data) {
+        if ($f['type'] === 'consent') { $consent = $f; return; }
+        if ($f['type'] === 'file') return;
+        if ($f['name'] === 'signature') { $has_sig = true; return; }
+        $label = isset($f['csv']) ? $f['csv'] : aauw_oform_label($f);
+        $groups[$cur][] = array($label, aauw_oform_value_html($f, isset($data[$f['name']]) ? $data[$f['name']] : ''));
+    };
+    foreach ($def['fields'] as $f) {
+        if (isset($f[0]) && $f[0] === 'section') { $cur = $f[1] === 'Confirm and sign' ? $cur : $f[1]; continue; }
+        if (isset($f[0]) && $f[0] === 'note') continue;
+        if (isset($f[0]) && $f[0] === 'row') { foreach ($f[2] as $g) $take($g); continue; }
+        $take($f);
+    }
+    return array($groups, $consent, $has_sig);
+}
+function aauw_oform_answers_html($def, $data, $entry, $files, $with_links) {
+    $c = aauw_email_colors(); list($groups, $consent, $has_sig) = aauw_oform_groups($def, $data);
+    $h = '';
+    foreach ($groups as $title => $rows) $h .= aauw_email_heading($title) . aauw_email_rows($rows);
+    if ($files) {
+        $h .= aauw_email_heading(count($files) === 1 ? 'Receipt' : 'Receipts (' . count($files) . ')');
+        $rows = array();
+        foreach ($files as $i => $f) $rows[] = array(size_format($f['size']), $with_links ? '<a href="' . esc_url(aauw_oform_file_link($entry, $i)) . '" style="color:' . $c['red'] . ';font-weight:bold">' . esc_html($f['name']) . '</a>' : esc_html($f['name']));
+        $h .= aauw_email_rows($rows);
+    }
+    if ($consent || $has_sig) {
+        $sig = isset($data['signature']) ? $data['signature'] : '';
+        $inner = '';
+        if ($consent && isset($data[$consent['name']]) && $data[$consent['name']] === 'Yes') $inner .= '<div style="padding-bottom:8px"><span style="color:' . $c['green'] . ';font-weight:bold">&#10003;</span>&nbsp; ' . esc_html($consent['label']) . '</div>';
+        if ($sig !== '') $inner .= '<div style="font-family:' . aauw_email_font(true) . ';font-size:22px;font-style:italic;color:' . $c['navy'] . '">' . esc_html($sig) . '</div><div style="font-size:12.5px;color:' . $c['muted'] . '">Signed electronically on ' . esc_html(aauw_email_stamp(get_post_timestamp($entry))) . '</div>';
+        if ($inner !== '') $h .= aauw_email_heading('Confirmation and signature') . aauw_email_note($inner, 'ok');
+    }
     return $h;
 }
 
-/** Email the officers (completed form + spreadsheet of all entries + any files) and confirm to the sender. */
-function aauw_oform_notify($form, $entry_id, $data, $files) {
-    list($name, $email) = aauw_oform_who($form, $data);
-    $to = aauw_form_recipients($form['to']);
-    $when = date_i18n('F j, Y \a\t g:i a');
-    $view = admin_url('admin.php?page=aauw-entries&form=' . $form['key'] . '&entry=' . $entry_id);
-    $lead = '<p>Sent from the website on ' . esc_html($when) . '. Reply to this email to answer ' . esc_html($name) . ' directly. '
-          . 'Attached: the completed form below as a spreadsheet of every ' . esc_html(strtolower($form['short'])) . ' received so far' . ($files ? ', plus ' . count($files) . ' file' . (count($files) === 1 ? '' : 's') . ' from the sender' : '') . '. '
-          . 'All entries: <a href="' . esc_url($view) . '">Form Entries</a> in the website dashboard (login required).</p>';
-    $html = aauw_oform_html($form, $data, $files, $form['title'] . ': ' . $name, $lead);
-    $attachments = array();
-    foreach ($files as $x) if (!empty($x['path']) && file_exists($x['path'])) $attachments[] = $x['path'];
-    $sheet = aauw_entries_spreadsheet_file($form['key']);
-    if ($sheet) $attachments[] = $sheet;
-    $headers = array('Content-Type: text/html; charset=UTF-8');
-    if ($email) $headers[] = 'Reply-To: ' . $name . ' <' . $email . '>';
-    wp_mail($to, '[AAUW Ann Arbor website] ' . $form['title'] . ': ' . $name, $html, $headers, $attachments);
-    if ($sheet && file_exists($sheet)) @unlink($sheet);
-    if ($email && is_email($email)) {
-        $lead2 = '<p>Hello ' . esc_html(trim($data['first_name'] ?? $name)) . ',</p><p>This is a copy of what you sent through the AAUW Ann Arbor website on ' . esc_html($when) . '.</p>' . wp_kses_post($form['confirm_note']);
-        wp_mail($email, $form['confirm_subject'], aauw_oform_html($form, $data, $files, $form['title'], $lead2) . '<p style="font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#52606d">AAUW Ann Arbor Inc. (MI) Branch · ' . esc_html(aauw_opt('phone')) . ' · ' . esc_url(home_url('/')) . '</p>', array('Content-Type: text/html; charset=UTF-8'));
+function aauw_oform_send($entry, $key, $def, $data, $files, $name) {
+    $c = aauw_email_colors();
+    $to = aauw_form_to(aauw_email_list(aauw_opt($def['to'])));
+    $email = isset($data['email']) ? $data['email'] : ''; $phone = isset($data['phone']) ? $data['phone'] : '';
+    $first = isset($data['first_name']) && $data['first_name'] !== '' ? $data['first_name'] : $name;
+    $ts = get_post_timestamp($entry); $stamp = aauw_email_stamp($ts);
+    $ref = 'Entry #' . $entry;
+    $count = count(get_posts(array('post_type' => 'aauw_entry', 'post_status' => 'private', 'numberposts' => -1, 'fields' => 'ids', 'meta_key' => '_aauw_form', 'meta_value' => $key)));
+    $page = (string) get_post_meta($entry, '_aauw_page', true); $device = (string) get_post_meta($entry, '_aauw_device', true);
+    $summary = isset($def['summary']) ? (string) call_user_func($def['summary'], $data) : '';
+    $glance = isset($def['glance']) ? aauw_email_glance(call_user_func($def['glance'], $data)) : '';
+
+    // ---------- To the officers: the completed form, the receipts, and the running spreadsheet ----------
+    $body = '<p style="margin:0 0 16px;font-size:16px"><strong style="color:' . $c['ink'] . '">' . esc_html($name) . '</strong> sent the ' . esc_html($def['title']) . ' through the website.</p>';
+    if ($email) $body .= aauw_email_button('Reply to ' . $first, 'mailto:' . $email . '?subject=' . rawurlencode('Re: your ' . $def['title'] . ' to AAUW Ann Arbor'));
+    if ($phone) $body .= aauw_email_button('Call ' . $phone, 'tel:' . preg_replace('/[^0-9+]/', '', $phone), false);
+    $body .= $glance . aauw_oform_answers_html($def, $data, $entry, $files, true);
+
+    $attach = array(); $total = 0; foreach ($files as $f) $total += (int) $f['size'];
+    $notes = array();
+    if ($files) {
+        if ($total <= 15 * MB_IN_BYTES) { foreach ($files as $f) $attach[] = aauw_oform_files_dir() . '/' . $f['path']; $notes[] = count($files) === 1 ? 'The receipt is attached to this email, and can also be opened from the link above. The link works without logging in, so please do not forward it.' : 'The receipts are attached to this email, and can also be opened from the links above. The links work without logging in, so please do not forward them.'; }
+        else $notes[] = 'The receipts are too large to attach. Open them from the links above; the links work without logging in, so please do not forward them.';
+    }
+    $csv = aauw_oform_csv($key); $tmpdir = trailingslashit(get_temp_dir()) . 'aauw-' . wp_generate_password(12, false); $csv_file = '';
+    if ($csv !== '' && wp_mkdir_p($tmpdir)) {
+        $csv_file = $tmpdir . '/' . aauw_oform_csv_name($key);
+        if (file_put_contents($csv_file, $csv) !== false) { $attach[] = $csv_file; $notes[] = '<strong>Attached spreadsheet:</strong> every ' . esc_html(lcfirst($def['noun'])) . ' received through the website so far (' . $count . ($count === 1 ? ' entry' : ' entries') . ', this one included). It opens in Excel or Google Sheets.'; }
+        else $csv_file = '';
+    }
+    $notes[] = 'Branch practice is to answer within 24 to 48 hours.' . (count($to) > 1 ? ' This went to ' . count($to) . ' officers; use <strong>Reply All</strong> so everyone sees the answer.' : '');
+    $body .= aauw_email_heading('Good to know') . aauw_email_note(implode('<br><br>', $notes));
+    $foot = esc_html($ref) . ' &nbsp;·&nbsp; sent from ' . esc_html(preg_replace('#^https?://#', '', $page)) . ($device ? ' on ' . esc_html($device) : '') . ' &nbsp;·&nbsp; also saved under Form Entries in the website dashboard.';
+    $html = aauw_email_shell(array(
+        'preheader' => $def['noun'] . ' from ' . $name . ($summary ? ': ' . $summary : '') . '. Received ' . $stamp . '.',
+        'eyebrow' => 'New ' . lcfirst($def['noun']), 'title' => $name, 'subtitle' => $summary,
+        'meta' => array(array('Received', esc_html($stamp)), array('Reference', esc_html($ref)), array('Sent to', esc_html($def['to_label']))),
+        'body' => $body, 'footnote' => $foot,
+    ));
+    $headers = array(); if ($email) $headers[] = 'Reply-To: ' . $name . ' <' . $email . '>';
+    aauw_send_html($to, '[AAUW Ann Arbor website] ' . $def['noun'] . ': ' . $name, $html, $headers, $attach);
+    if ($csv_file) { @unlink($csv_file); @rmdir($tmpdir); }
+
+    // ---------- To the person who filled it in: a copy of their answers ----------
+    if ($email && aauw_opt('forms_copy') !== 'no') {
+        $copy = '<p style="margin:0 0 4px;font-size:16px">Dear ' . esc_html($first) . ',</p><p style="margin:0 0 6px">Thank you. This is your copy of the ' . esc_html($def['title']) . ' you sent to AAUW Ann Arbor.</p>'
+              . aauw_email_heading('What happens next') . aauw_email_note(preg_replace('#^<p>|</p>$#', '', trim($def['thanks'])))
+              . aauw_oform_answers_html($def, $data, $entry, $files, false)
+              . '<p style="margin:26px 0 0">Questions? Reply to this email, or call ' . esc_html(aauw_opt('phone')) . '.</p>';
+        $html2 = aauw_email_shell(array(
+            'preheader' => 'We received your ' . lcfirst($def['title']) . ' on ' . $stamp . '. Here is a copy of your answers.',
+            'eyebrow' => 'We received your ' . lcfirst($def['noun']), 'title' => 'Thank you, ' . $first . '.', 'subtitle' => $summary,
+            'meta' => array(array('Received', esc_html($stamp)), array('Reference', esc_html($ref))),
+            'body' => $copy, 'footnote' => 'You are receiving this because this address was entered on a form at ' . esc_html(preg_replace('#^https?://#', '', untrailingslashit(home_url('/')))) . '.',
+        ));
+        aauw_send_html($email, 'Your ' . $def['title'] . ' to AAUW Ann Arbor', $html2, array('Reply-To: ' . $to[0]));
     }
 }
 
-/* ---------- The spreadsheet: every entry for one form, as an Excel file (or CSV where ZipArchive is missing) ---------- */
-function aauw_entries_list($form_key) {
-    return get_posts(array('post_type' => 'aauw_entry', 'post_status' => 'private', 'numberposts' => 5000, 'orderby' => 'date', 'order' => 'ASC', 'meta_key' => '_aauw_form', 'meta_value' => $form_key, 'fields' => 'ids'));
+/* ---------------------------------------------------------------------------------------------
+ * Uploaded receipts: kept outside public view, reachable by signed link or from the dashboard
+ * ------------------------------------------------------------------------------------------- */
+function aauw_oform_files_dir() {
+    $up = wp_upload_dir(null, false); $dir = $up['basedir'] . '/aauw-form-files';
+    if (!is_dir($dir)) { wp_mkdir_p($dir); @file_put_contents($dir . '/.htaccess', "Require all denied\nDeny from all\n"); @file_put_contents($dir . '/index.html', ''); }
+    return $dir;
 }
-function aauw_entries_rows($form) {
-    $cols = aauw_oform_columns($form);
-    $rows = array(array_map(function ($c) { return $c[0]; }, $cols));
-    foreach (aauw_entries_list($form['key']) as $id) {
-        $d = aauw_entry_data($id); $d['_submitted'] = get_the_date('Y-m-d H:i', $id); $d['_id'] = (string) $id;
-        $row = array(); foreach ($cols as $c) $row[] = aauw_oform_cell($d, $c[1]);
-        $rows[] = $row;
+function aauw_oform_file_sig($entry, $i) { return substr(hash_hmac('sha256', 'file|' . $entry . '|' . $i, wp_salt('auth')), 0, 40); }
+function aauw_oform_file_link($entry, $i) { return add_query_arg(array('action' => 'aauw_entry_file', 'entry' => (int) $entry, 'i' => (int) $i, 'k' => aauw_oform_file_sig($entry, $i)), admin_url('admin-post.php')); }
+add_action('admin_post_nopriv_aauw_entry_file', 'aauw_oform_serve_file');
+add_action('admin_post_aauw_entry_file', 'aauw_oform_serve_file');
+function aauw_oform_serve_file() {
+    $entry = isset($_GET['entry']) ? (int) $_GET['entry'] : 0; $i = isset($_GET['i']) ? (int) $_GET['i'] : -1; $k = isset($_GET['k']) ? (string) $_GET['k'] : '';
+    $files = ($entry && get_post_type($entry) === 'aauw_entry') ? (array) get_post_meta($entry, '_aauw_files', true) : array();
+    if (!isset($files[$i]) || !hash_equals(aauw_oform_file_sig($entry, $i), $k)) wp_die('This file link is not valid.', 'Not found', array('response' => 404));
+    $path = realpath(aauw_oform_files_dir() . '/' . $files[$i]['path']); $base = realpath(aauw_oform_files_dir());
+    if (!$path || !$base || strpos($path, $base . DIRECTORY_SEPARATOR) !== 0 || !is_file($path)) wp_die('This file is no longer available.', 'Not found', array('response' => 404));
+    nocache_headers();
+    header('Content-Type: ' . $files[$i]['type']);
+    header('Content-Disposition: inline; filename="' . str_replace('"', '', $files[$i]['name']) . '"');
+    header('Content-Length: ' . filesize($path));
+    header('X-Robots-Tag: noindex, nofollow');
+    readfile($path); exit;
+}
+/* Deleting an entry for good also deletes its receipts. */
+add_action('before_delete_post', function ($id) {
+    if (get_post_type($id) !== 'aauw_entry') return;
+    foreach ((array) get_post_meta($id, '_aauw_files', true) as $f) {
+        if (empty($f['path'])) continue;
+        $p = aauw_oform_files_dir() . '/' . $f['path'];
+        if (is_file($p)) { @unlink($p); @rmdir(dirname($p)); }
     }
-    return $rows;
-}
-/** Writes the spreadsheet to a temporary file and returns its path (xlsx when possible, else csv). */
-function aauw_entries_spreadsheet_file($form_key) {
-    $form = aauw_online_form($form_key); if (!$form) return '';
-    $rows = aauw_entries_rows($form);
-    $base = sanitize_file_name(strtolower(str_replace(' ', '-', $form['title'])));
-    $dir = aauw_oform_private_dir() . '/tmp'; if (!is_dir($dir)) wp_mkdir_p($dir);
-    if (class_exists('ZipArchive')) {
-        $path = $dir . '/' . $base . '-' . gmdate('Ymd') . '.xlsx';
-        if (aauw_xlsx_write($path, $form['title'], $rows)) return $path;
-    }
-    $path = $dir . '/' . $base . '-' . gmdate('Ymd') . '.csv';
-    $fh = fopen($path, 'w'); fwrite($fh, "\xEF\xBB\xBF"); foreach ($rows as $r) fputcsv($fh, $r); fclose($fh);
-    return $path;
-}
-/** A small, dependable .xlsx writer: one sheet, bold frozen header row, filter buttons, sensible column widths. */
-function aauw_xlsx_write($path, $sheet_title, $rows) {
-    $z = new ZipArchive();
-    if ($z->open($path, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) return false;
-    $x = function ($s) { return htmlspecialchars((string) $s, ENT_XML1 | ENT_COMPAT, 'UTF-8'); };
-    $col = function ($n) { $s = ''; $n++; while ($n > 0) { $m = ($n - 1) % 26; $s = chr(65 + $m) . $s; $n = (int) (($n - $m - 1) / 26); } return $s; };
-    $ncols = $rows ? count($rows[0]) : 1; $widths = array_fill(0, $ncols, 10);
-    foreach ($rows as $r) foreach ($r as $i => $v) { $l = min(60, max(10, mb_strlen((string) $v) + 2)); if ($l > $widths[$i]) $widths[$i] = $l; }
-    $sheet = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">';
-    $sheet .= '<sheetViews><sheetView workbookViewId="0" tabSelected="1"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>';
-    $sheet .= '<cols>'; foreach ($widths as $i => $w) $sheet .= '<col min="' . ($i + 1) . '" max="' . ($i + 1) . '" width="' . $w . '" customWidth="1"/>'; $sheet .= '</cols><sheetData>';
-    foreach ($rows as $ri => $r) {
-        $sheet .= '<row r="' . ($ri + 1) . '">';
-        foreach ($r as $ci => $v) {
-            $ref = $col($ci) . ($ri + 1);
-            if ($ri > 0 && $v !== '' && is_numeric($v) && !preg_match('/^0\d/', (string) $v)) $sheet .= '<c r="' . $ref . '"><v>' . $x($v) . '</v></c>';
-            else $sheet .= '<c r="' . $ref . '" t="inlineStr"' . ($ri === 0 ? ' s="1"' : '') . '><is><t xml:space="preserve">' . $x($v) . '</t></is></c>';
-        }
-        $sheet .= '</row>';
-    }
-    $sheet .= '</sheetData><autoFilter ref="A1:' . $col($ncols - 1) . max(1, count($rows)) . '"/></worksheet>';
-    $z->addFromString('[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>');
-    $z->addFromString('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-    $z->addFromString('xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="' . $x(mb_substr(str_replace(array('/', '\\', '?', '*', '[', ']', ':'), ' ', $sheet_title), 0, 31)) . '" sheetId="1" r:id="rId1"/></sheets></workbook>');
-    $z->addFromString('xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>');
-    $z->addFromString('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF0B2346"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1"/></cellXfs></styleSheet>');
-    $z->addFromString('xl/worksheets/sheet1.xml', $sheet);
-    return $z->close();
-}
+});
 
-/* ---------- Totals add up as the person types ---------- */
-add_action('wp_footer', function () {
-    if (!is_singular() || !has_shortcode(get_post_field('post_content', get_queried_object_id()), 'aauw_online_form')) return;
-    ?><script>(function(){document.querySelectorAll('.oform .otable[data-total]').forEach(function(t){var out=t.querySelector('[data-total-out]');if(!out)return;function sum(){var s=0;t.querySelectorAll('input[data-sum="'+t.getAttribute('data-total')+'"]').forEach(function(i){var v=parseFloat(i.value);if(!isNaN(v))s+=v;});out.textContent='$'+s.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g,',');}t.addEventListener('input',sum);sum();});
-    var err=document.getElementById('form-errors');if(err)err.focus();var ok=document.getElementById('form-done');if(ok)ok.focus();
-    document.querySelectorAll('.oform form').forEach(function(f){f.addEventListener('submit',function(e){var bad=f.querySelector(':invalid');if(bad){e.preventDefault();var box=bad.closest('.field')||bad;box.classList.add('is-invalid');bad.focus();if(bad.reportValidity)bad.reportValidity();}});});})();</script><?php
+/* ---------------------------------------------------------------------------------------------
+ * Dashboard: Form Entries
+ * ------------------------------------------------------------------------------------------- */
+add_action('init', function () {
+    register_post_type('aauw_entry', array(
+        'labels' => array('name' => 'Form Entries', 'singular_name' => 'Form Entry', 'all_items' => 'All Entries', 'menu_name' => 'Form Entries', 'edit_item' => 'Form Entry', 'search_items' => 'Search Entries', 'not_found' => 'No forms have been sent in yet', 'not_found_in_trash' => 'No entries in the Trash'),
+        'public' => false, 'show_ui' => true, 'show_in_menu' => true, 'menu_position' => 27, 'menu_icon' => 'dashicons-clipboard',
+        'supports' => array('title'), 'capability_type' => 'page', 'map_meta_cap' => true,
+        'capabilities' => array('create_posts' => 'do_not_allow'),
+    ));
+});
+add_filter('manage_aauw_entry_posts_columns', function ($cols) { return array('cb' => $cols['cb'], 'title' => 'Entry', 'aauw_form' => 'Form', 'aauw_contact' => 'Email and phone', 'date' => 'Received'); });
+add_action('manage_aauw_entry_posts_custom_column', function ($col, $id) {
+    $defs = aauw_oform_defs(); $key = get_post_meta($id, '_aauw_form', true); $data = (array) get_post_meta($id, '_aauw_data', true);
+    if ($col === 'aauw_form') echo esc_html(isset($defs[$key]) ? $defs[$key]['title'] : $key);
+    if ($col === 'aauw_contact') echo esc_html(trim((isset($data['email']) ? $data['email'] : '') . '  ' . (isset($data['phone']) ? $data['phone'] : '')));
+}, 10, 2);
+add_filter('post_row_actions', function ($actions, $post) {
+    if ($post->post_type !== 'aauw_entry') return $actions;
+    unset($actions['inline hide-if-no-js']);
+    if (isset($actions['edit'])) $actions['edit'] = str_replace('>Edit<', '>View<', $actions['edit']);
+    return $actions;
+}, 10, 2);
+/* Filter by form, and the spreadsheet buttons, above the list. */
+add_action('restrict_manage_posts', function ($type) {
+    if ($type !== 'aauw_entry') return;
+    $cur = isset($_GET['aauw_form']) ? sanitize_key($_GET['aauw_form']) : '';
+    echo '<select name="aauw_form"><option value="">All forms</option>';
+    foreach (aauw_oform_defs() as $k => $d) echo '<option value="' . esc_attr($k) . '"' . selected($cur, $k, false) . '>' . esc_html($d['title']) . '</option>';
+    echo '</select>';
+});
+add_action('pre_get_posts', function ($q) {
+    if (!is_admin() || !$q->is_main_query() || $q->get('post_type') !== 'aauw_entry' || empty($_GET['aauw_form'])) return;
+    $q->set('meta_key', '_aauw_form'); $q->set('meta_value', sanitize_key($_GET['aauw_form']));
+});
+add_action('admin_notices', function () {
+    $s = function_exists('get_current_screen') ? get_current_screen() : null;
+    if (!$s || $s->id !== 'edit-aauw_entry') return;
+    global $wpdb;
+    $counts = array();
+    foreach ($wpdb->get_results("SELECT m.meta_value k, COUNT(*) n FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID=m.post_id WHERE m.meta_key='_aauw_form' AND p.post_type='aauw_entry' AND p.post_status='private' GROUP BY m.meta_value") as $r) $counts[$r->k] = (int) $r->n;
+    echo '<div class="notice notice-info" style="padding:12px 14px"><p style="margin:0 0 8px;font-size:14px"><strong>Spreadsheets.</strong> Every form sent through the website is saved here and emailed to the officers named in <a href="' . esc_url(admin_url('admin.php?page=aauw-settings')) . '">Site Settings</a>. Download the full list for a form as a spreadsheet (it opens in Excel or Google Sheets):</p><p style="margin:0;display:flex;flex-wrap:wrap;gap:8px">';
+    foreach (aauw_oform_defs() as $k => $d) {
+        $n = isset($counts[$k]) ? $counts[$k] : 0;
+        echo '<a class="button' . ($n ? ' button-primary' : '') . '" href="' . esc_url(wp_nonce_url(admin_url('admin-post.php?action=aauw_oform_export&form=' . $k), 'aauw_oform_export')) . '">' . esc_html($d['title']) . ' (' . $n . ')</a>';
+    }
+    echo '</p></div>';
+});
+add_action('admin_post_aauw_oform_export', function () {
+    if (!current_user_can('edit_pages') || !check_admin_referer('aauw_oform_export')) wp_die('Not allowed.');
+    $key = isset($_GET['form']) ? sanitize_key($_GET['form']) : ''; $defs = aauw_oform_defs();
+    if (!isset($defs[$key])) wp_die('Unknown form.');
+    nocache_headers();
+    header('Content-Type: text/csv; charset=UTF-8');
+    header('Content-Disposition: attachment; filename="' . aauw_oform_csv_name($key) . '"');
+    echo aauw_oform_csv($key); exit;
+});
+/* One entry: the answers and the receipts, read-only. */
+add_action('add_meta_boxes_aauw_entry', function () {
+    remove_meta_box('submitdiv', 'aauw_entry', 'side');
+    add_meta_box('aauw_entry_view', 'Answers', function ($post) {
+        $defs = aauw_oform_defs(); $key = get_post_meta($post->ID, '_aauw_form', true);
+        if (!isset($defs[$key])) { echo '<p>This entry belongs to a form that no longer exists.</p>'; return; }
+        echo '<p style="color:#50575e">' . esc_html($defs[$key]['title']) . ', received ' . esc_html(get_the_date('l, F j, Y \a\t g:i a', $post)) . '.</p>';
+        echo aauw_oform_table_html(aauw_oform_pairs($defs[$key], (array) get_post_meta($post->ID, '_aauw_data', true)));
+        $files = (array) get_post_meta($post->ID, '_aauw_files', true);
+        if ($files) { echo '<h3>Receipts</h3><ul style="list-style:disc;padding-left:1.4em">'; foreach ($files as $i => $f) echo '<li><a href="' . esc_url(aauw_oform_file_link($post->ID, $i)) . '" target="_blank" rel="noopener">' . esc_html($f['name']) . '</a> (' . esc_html(size_format($f['size'])) . ')</li>'; echo '</ul>'; }
+        echo '<p style="margin-top:18px"><a class="button" href="' . esc_url(admin_url('edit.php?post_type=aauw_entry')) . '">Back to all entries</a> <a class="button-link-delete" style="margin-left:12px" href="' . esc_url(get_delete_post_link($post->ID)) . '">Move to Trash</a></p>';
+    }, 'aauw_entry', 'normal', 'high');
+});
+/* The title of an entry is not for editing. */
+add_action('admin_head', function () {
+    $s = function_exists('get_current_screen') ? get_current_screen() : null;
+    if ($s && $s->id === 'aauw_entry') echo '<style>#titlediv input{pointer-events:none;background:#f6f7f7}#edit-slug-box,.page-title-action{display:none}</style>';
 });

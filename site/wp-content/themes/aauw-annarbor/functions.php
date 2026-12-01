@@ -229,14 +229,20 @@ function aauw_password_box($post_id = 0) {
 }
 add_filter('protected_title_format', function () { return '%s'; });
 add_filter('the_password_form', function ($form) {
-    // Wording requested by the branch (Nov 2026): one sentence, the same everywhere.
-    $wanted = 'This content is password protected. Please click below to enter password.';
-    $form = str_replace(array('This content is password-protected. To view it, please enter the password below.', 'This content is password protected. To view it please enter your password below:'), $wanted, $form);
-    return str_replace('<input type="submit" name="Submit" value="Enter"', '<input type="submit" name="Submit" value="Enter password"', $form);
+    return str_replace('This content is password-protected. To view it, please enter the password below.', 'This content is password protected. Please click below to enter password.', $form);
 });
-
-/* Photographs: not indexed by image search engines, and (with site.js and the CSS) not draggable or right-click saveable. */
-add_filter('wp_robots', function ($robots) { if (!is_admin()) $robots['noimageindex'] = true; return $robots; });
+/** "Email the Social Chair" button. Lunch is reserved by email with the Social Chair, not through a form on the site.
+ *  The address is put together in the browser (site.js) so it is not sitting in the page source for robots to collect. */
+function aauw_lunch_button($p, $class = 'btn btn--red') {
+    $email = trim(aauw_o('social_chair_email'));
+    if (!$email || !is_email($email)) return '<a class="' . esc_attr($class) . '" href="' . esc_url(home_url('/contact/')) . '">Contact the Social Chair</a>';
+    list($u, $d) = explode('@', $email, 2);
+    $title = wp_strip_all_tags($p['title']);
+    $when = !empty($p['ts']) ? date_i18n('l, F j', $p['ts']) : '';
+    $subject = 'Lunch reservation: ' . $title . ($when ? ', ' . $when : '');
+    $body = "Hello,\n\nI would like to reserve lunch for the branch program" . ($when ? ' on ' . $when : '') . ' (' . $title . ").\n\nName:\nNumber of lunches:\nPhone:\nGuests' names, if any:\n\nThank you.";
+    return '<a class="' . esc_attr($class) . ' js-mail" href="' . esc_url(home_url('/contact/')) . '" data-u="' . esc_attr($u) . '" data-d="' . esc_attr($d) . '" data-s="' . esc_attr($subject) . '" data-b="' . esc_attr($body) . '" title="Opens an email to the Social Chair">Email the Social Chair</a>';
+}
 function aauw_page_body($post_id = 0) {
     $post_id = $post_id ?: get_the_ID();
     if (aauw_locked($post_id)) { echo aauw_password_box($post_id); return; }
@@ -321,3 +327,21 @@ add_filter('shortcode_atts_gallery', function ($out, $pairs, $atts) {
     return $out;
 }, 10, 3);
 add_filter('use_default_gallery_style', '__return_false');
+
+/* ---------- Members library: the Members page and every page under it use templates/members.php ---------- */
+function aauw_is_members_page() {
+    if (!is_page()) return false;
+    static $root = null; if ($root === null) { $p = get_page_by_path('members'); $root = $p ? (int) $p->ID : 0; }
+    $id = get_queried_object_id();
+    return $root && ($id === $root || in_array($root, get_post_ancestors($id), true));
+}
+add_filter('template_include', function ($tpl) {
+    if (aauw_is_members_page() && aauw_fn('aauw_member_ok')) { $t = get_theme_file_path('templates/members.php'); if (file_exists($t)) return $t; }
+    return $tpl;
+}, 20);
+add_action('wp_enqueue_scripts', function () {
+    if (!aauw_is_members_page()) return;
+    wp_enqueue_style('aauw-members', get_theme_file_uri('css/members.css'), array(), aauw_asset_ver('css/members.css'));
+    wp_enqueue_script('aauw-members', get_theme_file_uri('js/members.js'), array(), aauw_asset_ver('js/members.js'), true);
+}, 20);
+add_filter('body_class', function ($c) { if (aauw_is_members_page()) $c[] = 'is-members'; return $c; });

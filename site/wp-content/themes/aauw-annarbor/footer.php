@@ -47,7 +47,7 @@
       </section>
     </div>
     <div class="footer__bottom">
-      <p>© <?php echo esc_html(date('Y')); ?> <?php echo esc_html(aauw_o('short_name')); ?>. AAUW and the AAUW logo are trademarks of the American Association of University Women, used by its Ann Arbor Branch.<?php if (trim(aauw_o('photo_notice')) !== '') echo ' ' . esc_html(trim(aauw_o('photo_notice'))); ?></p>
+      <p>© <?php echo esc_html(date('Y')); ?> <?php echo esc_html(aauw_o('short_name')); ?>. AAUW and the AAUW logo are trademarks of the American Association of University Women, used by its Ann Arbor Branch.</p>
       <ul>
         <li><a href="<?php echo esc_url(home_url('/organization/')); ?>">Organization details</a></li>
         <li><a href="<?php echo esc_url(home_url('/accessibility/')); ?>">Accessibility</a></li>

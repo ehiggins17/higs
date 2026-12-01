@@ -1,12 +1,6 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-/**
- * The two short public forms: Contact (routed to the officer the visitor chooses) and the
- * "I'm interested in joining" note on the Join page. The longer online forms (membership
- * application, community member form, book sale volunteers, reimbursement, travel) live in
- * online-forms.php. Every message is also kept under Messages in the dashboard.
- */
 add_action('init', function () {
     register_post_type('aauw_message', array(
         'labels' => array('name' => 'Messages', 'singular_name' => 'Message', 'all_items' => 'All Messages', 'menu_name' => 'Messages', 'edit_item' => 'Message', 'search_items' => 'Search Messages', 'not_found' => 'No messages yet'),
@@ -38,7 +32,7 @@ function aauw_form_shortcode($atts) {
     <label for="c-to">I would like to contact</label>
     <select id="c-to" name="recipient" required>
       <option value="">Choose one</option>
-      <?php foreach (array_keys(aauw_contact_choices()) as $r) echo '<option>' . esc_html($r) . '</option>'; ?>
+      <?php foreach (array_keys(aauw_recipient_map()) as $r) echo '<option>' . esc_html($r) . '</option>'; ?>
     </select>
   </div>
   <div class="field"><label for="c-msg">Message</label><textarea id="c-msg" name="message" required></textarea></div>
@@ -72,62 +66,45 @@ function aauw_handle_form() {
     $f = function ($k) { return isset($_POST[$k]) ? trim(wp_unslash($_POST[$k])) : ''; };
     // Spam checks: hidden field must be empty, and no more than a few messages per hour from one address.
     if ($f('company') !== '') { wp_safe_redirect($back); exit; }
-    if (!aauw_form_rate_ok('short')) { wp_safe_redirect($back); exit; }
+    $ip_key = 'aauw_form_' . md5(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : 'x');
+    $count = (int) get_transient($ip_key);
+    if ($count >= 6) { wp_safe_redirect($back); exit; }
+    set_transient($ip_key, $count + 1, HOUR_IN_SECONDS);
 
     $email = sanitize_email($f('email'));
     $name = $type !== 'contact' ? sanitize_text_field($f('name')) : trim(sanitize_text_field($f('first_name')) . ' ' . sanitize_text_field($f('last_name')));
     if (!$email || !is_email($email) || $name === '') { wp_safe_redirect(remove_query_arg('sent', $back)); exit; }
     $phone = sanitize_text_field($f('phone'));
+    $map = aauw_recipient_map(); $send_to = array();
     if ($type === 'membership') {
+        $send_to = isset($map['Membership Vice Presidents']) ? $map['Membership Vice Presidents'] : aauw_email_list(aauw_opt('to_membership'));
         $subject = 'Membership interest: ' . $name;
         $lines = array('Name: ' . $name, 'Email: ' . $email, 'Phone: ' . $phone, 'Most interested in: ' . sanitize_text_field($f('interest')), 'Wants a guest invitation: ' . ($f('guest') === 'yes' ? 'Yes' : 'No'));
-        $to = aauw_form_recipients('membership_email');
     } else {
-        $choices = aauw_contact_choices();
         $to_whom = sanitize_text_field($f('recipient'));
-        if (!isset($choices[$to_whom])) $to_whom = 'Something else';
+        if (!isset($map[$to_whom])) $to_whom = '';   // only titles from Site Settings are accepted
+        else $send_to = $map[$to_whom];
         $subject = 'Website message for ' . ($to_whom ?: 'the branch') . ': ' . $name;
         $lines = array('For: ' . $to_whom, 'Name: ' . $name, 'Email: ' . $email, 'Phone: ' . $phone, '', sanitize_textarea_field($f('message')));
-        $to = !empty($choices[$to_whom]) ? $choices[$to_whom] : aauw_form_recipients('notify_email');
     }
     $body = implode("\n", $lines);
-    wp_insert_post(array('post_type' => 'aauw_message', 'post_status' => 'private', 'post_title' => $subject, 'post_content' => nl2br(esc_html($body)) . '<p><em>Sent to: ' . esc_html(implode(', ', $to)) . '</em></p>'));
-    wp_mail($to, '[AAUW Ann Arbor website] ' . $subject, $body . "\n\n-- \nSent from the form on " . home_url('/') . "\nReply to this email to answer " . $name . ' directly.', array('Reply-To: ' . $name . ' <' . $email . '>'));
+    $kses_on = has_filter('content_save_pre', 'wp_filter_post_kses');
+    wp_insert_post(array('post_type' => 'aauw_message', 'post_status' => 'private', 'post_title' => $subject, 'post_content' => nl2br(esc_html($body))));
+    $entry_id = isset($saved_id) ? (int) $saved_id : 0; $to_list = aauw_form_to($send_to); $col = aauw_email_colors();
+    $first = trim(strtok($name, ' ')); $stamp = aauw_email_stamp();
+    $rows = array(array('Name', esc_html($name)), array('Email', '<a href="mailto:' . esc_attr($email) . '" style="color:' . $col['red'] . '">' . esc_html($email) . '</a>'), array('Phone', $phone !== '' ? '<a href="tel:' . esc_attr(preg_replace('/[^0-9+]/', '', $phone)) . '" style="color:' . $col['red'] . '">' . esc_html($phone) . '</a>' : aauw_email_blank()));
+    if ($type === 'membership') { $rows[] = array('Most interested in', esc_html(sanitize_text_field($f('interest')))); $rows[] = array('Wants a guest invitation', $f('guest') === 'yes' ? 'Yes, to the next branch program' : 'No'); }
+    $mail_body = '<p style="margin:0 0 16px;font-size:16px"><strong style="color:' . $col['ink'] . '">' . esc_html($name) . '</strong> ' . ($type === 'membership' ? 'is interested in joining and sent the short form on the Join page.' : 'sent a message through the website' . ($to_whom ? ' for the <strong>' . esc_html($to_whom) . '</strong>.' : '.')) . '</p>'
+        . aauw_email_button('Reply to ' . $first, 'mailto:' . $email . '?subject=' . rawurlencode($type === 'membership' ? 'Your interest in AAUW Ann Arbor' : 'Re: your message to AAUW Ann Arbor')) . ($phone !== '' ? aauw_email_button('Call ' . $phone, 'tel:' . preg_replace('/[^0-9+]/', '', $phone), false) : '');
+    if ($type !== 'membership') $mail_body .= aauw_email_heading('Message') . '<div style="font-family:' . aauw_email_font(true) . ';font-size:18px;line-height:1.55;color:' . $col['ink'] . ';padding:14px 0 4px 18px;border-left:4px solid ' . $col['red'] . ';margin-top:14px">' . nl2br(esc_html(sanitize_textarea_field($f('message')))) . '</div>';
+    $mail_body .= aauw_email_heading('From') . aauw_email_rows($rows)
+        . aauw_email_heading('Good to know') . aauw_email_note('Branch practice is to answer within 24 to 48 hours.' . (count($to_list) > 1 ? ' This went to ' . count($to_list) . ' officers; use <strong>Reply All</strong> so everyone sees the answer.' : ''));
+    $html = aauw_email_shell(array(
+        'preheader' => ($type === 'membership' ? 'Membership interest from ' : 'Message from ') . $name . '. Received ' . $stamp . '.',
+        'eyebrow' => $type === 'membership' ? 'Membership interest' : 'New website message', 'title' => $name, 'subtitle' => $type === 'membership' ? 'Interested in: ' . sanitize_text_field($f('interest')) : ($to_whom ? 'For the ' . $to_whom : ''),
+        'meta' => array(array('Received', esc_html($stamp)), array('Sent to', esc_html($type === 'membership' ? 'Membership Vice Presidents' : ($to_whom ?: 'Branch contact')))),
+        'body' => $mail_body, 'footnote' => 'Sent from the ' . ($type === 'membership' ? 'Join' : 'Contact') . ' page' . (aauw_email_device() ? ' on ' . aauw_email_device() : '') . ' &nbsp;·&nbsp; also saved under Messages in the website dashboard.',
+    ));
+    aauw_send_html($to_list, '[AAUW Ann Arbor website] ' . $subject, $html, array('Reply-To: ' . $name . ' <' . $email . '>'));
     wp_safe_redirect($back); exit;
-}
-
-/** Shared by every form: at most a handful of submissions per hour from one address. */
-function aauw_form_rate_ok($bucket, $limit = 6) {
-    $ip_key = 'aauw_form_' . $bucket . '_' . md5(isset($_SERVER['REMOTE_ADDR']) ? $_SERVER['REMOTE_ADDR'] : 'x');
-    $count = (int) get_transient($ip_key);
-    if ($count >= $limit) return false;
-    set_transient($ip_key, $count + 1, HOUR_IN_SECONDS);
-    return true;
-}
-
-/* ---------- Lunch: a pre-addressed email to the Social Chair, instead of a reservation form ---------- */
-
-/** The pieces of the lunch link for a program: who, subject, and a short message to complete. */
-function aauw_lunch_link($p) {
-    $email = sanitize_email(aauw_opt('social_email'));
-    if (!$email) return null;
-    $when = $p['ts'] ? date_i18n('l, F j', $p['ts']) : '';
-    $title = wp_strip_all_tags($p['title']);
-    return array(
-        'email'   => $email,
-        'label'   => aauw_opt('lunch_link'),
-        'title'   => aauw_opt('social_title'),
-        'subject' => 'Lunch reservation: ' . $title . ($when ? ', ' . $when : ''),
-        'body'    => "Hello,\n\nI would like to reserve lunch for the branch program on " . ($when ?: 'the next meeting') . " (" . $title . ").\n\nName:\nNumber of lunches:\nPhone:\nGuests' names, if any:\n\nThank you.",
-    );
-}
-/**
- * A lunch button. The address is assembled in the browser (site.js), so address-harvesting robots that
- * read the page source do not pick it up; without JavaScript the button goes to the Contact page.
- */
-function aauw_lunch_button($p, $class = 'btn btn--red') {
-    $l = aauw_lunch_link($p);
-    if (!$l) return '<a class="' . esc_attr($class) . '" href="' . esc_url(home_url('/contact/')) . '">Ask about lunch</a>';
-    list($u, $d) = explode('@', $l['email'], 2);
-    return '<a class="' . esc_attr($class) . ' js-mail" href="' . esc_url(home_url('/contact/')) . '" data-u="' . esc_attr($u) . '" data-d="' . esc_attr($d) . '" data-s="' . esc_attr($l['subject']) . '" data-b="' . esc_attr($l['body']) . '" title="' . esc_attr('Opens an email to the ' . $l['title']) . '">' . esc_html($l['label']) . '</a>';
 }

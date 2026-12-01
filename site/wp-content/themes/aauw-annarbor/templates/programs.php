@@ -35,7 +35,7 @@ while (have_posts()) { the_post();
     </div>
     <div class="events" id="events-list" hidden>
 <?php foreach ($programs as $p) : if (!$p['date']) continue; ?>
-      <article class="event" data-date="<?php echo esc_attr($p['date']); ?>"<?php echo $p['end'] ? ' data-end="' . esc_attr($p['end']) . '"' : ''; ?> data-kind="<?php echo esc_attr($p['kind']); ?>" data-note="<?php echo esc_attr($p['kind'] === 'program' ? trim('Optional lunch first, reserved by email with the ' . aauw_o('social_title', 'Social Chair') . '; the talk is free and open to the public. ' . $p['location'] . ($p['address'] ? ', ' . $p['address'] : '')) . '.' : ''); ?>">
+      <article class="event" data-date="<?php echo esc_attr($p['date']); ?>"<?php echo $p['end'] ? ' data-end="' . esc_attr($p['end']) . '"' : ''; ?> data-kind="<?php echo esc_attr($p['kind']); ?>" data-note="<?php echo esc_attr($p['kind'] === 'program' ? trim('Optional lunch first, reserved by email with the Social Chair; the talk is free and open to the public. ' . $p['location'] . ($p['address'] ? ', ' . $p['address'] : '')) . '.' : ''); ?>">
         <div class="date"><small><?php echo esc_html(date_i18n('M', $p['ts'])); ?></small><b><?php echo esc_html(date_i18n('j', $p['ts'])); ?></b><small><?php echo esc_html(date_i18n('Y', $p['ts'])); ?></small></div>
         <div>
           <?php if ($p['kind'] !== 'program') : ?><span class="tag"><?php echo esc_html($p['type']); ?></span><?php endif; ?>
