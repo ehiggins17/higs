@@ -32,7 +32,16 @@ function aauw_form_shortcode($atts) {
     <label for="c-to">I would like to contact</label>
     <select id="c-to" name="recipient" required>
       <option value="">Choose one</option>
-      <?php foreach (array_keys(aauw_recipient_map()) as $r) echo '<option>' . esc_html($r) . '</option>'; ?>
+      <?php
+        /* /contact/?to=website preselects the first choice whose title contains that word, so one link can point people at the right person. */
+        $pre = isset($_GET['to']) ? strtolower(sanitize_text_field(wp_unslash($_GET['to']))) : '';
+        $done = false;
+        foreach (array_keys(aauw_recipient_map()) as $r) {
+            $hit = $pre !== '' && !$done && strpos(strtolower($r), $pre) !== false;
+            if ($hit) $done = true;
+            echo '<option' . ($hit ? ' selected' : '') . '>' . esc_html($r) . '</option>';
+        }
+      ?>
     </select>
   </div>
   <div class="field"><label for="c-msg">Message</label><textarea id="c-msg" name="message" required></textarea></div>
