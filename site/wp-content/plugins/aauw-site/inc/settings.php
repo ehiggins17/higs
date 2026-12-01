@@ -53,7 +53,7 @@ function aauw_setting_fields() {
             'to_membership'    => array('Branch Membership Application and Community Member Form go to (email addresses)', 'jananidiffer@gmail.com, ritter_roth@yahoo.com, dibenson@umich.edu', 'text'),
             'to_booksale'      => array('Book Sale Volunteer Sign-up goes to (email addresses)', 'momrules57@yahoo.com, annringia@gmail.com', 'text'),
             'to_finance'       => array('Reimbursement Requests and Travel Expense Reports go to (email addresses)', '3896higgins@gmail.com', 'text'),
-            'to_website'       => array('Website Update Requests go to (email addresses)', 'kimtclark@cs.com', 'text'),
+            'to_website'       => array('Website Update Requests go to (email addresses)', 'kimtclark@cs.com, katevans@comcast.net, ehiggins17@gmail.com', 'text'),
             'forms_copy'       => array('Send the person who filled in a form a copy of their answers (yes or no)', 'yes', 'text'),
         ),
     );
